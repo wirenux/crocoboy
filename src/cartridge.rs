@@ -1,3 +1,4 @@
+#[derive(Debug)]
 pub struct Cartridge {
     pub rom: Vec<u8>,
 }
@@ -16,5 +17,14 @@ impl Cartridge {
             .take_while(|&&b| b != 0)
             .map(|&b| b as char)
             .collect()
+    }
+
+    pub fn cartridge_type(&self) -> u8 {
+        self.rom[0x147]
+    }
+
+    pub fn rom_size(&self) -> Option<usize> {
+        let code = self.rom[0x148];
+        (code <= 8).then(|| 0x8000 << code) // 32 KiB << n
     }
 }
