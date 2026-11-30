@@ -18,7 +18,7 @@ impl Bus {
 
     pub fn read(&mut self, address: u16) -> u8 {
         match address {
-            0x0000..=0x777F => self
+            0x0000..=0x7FFF => self
                 .cartridge
                 .rom
                 .get(address as usize)
@@ -30,7 +30,7 @@ impl Bus {
 
     pub fn write(&mut self, address: u16, value: u8) {
         match address {
-            0x0000..=0x777F => {
+            0x0000..=0x7FFF => {
                 // TODO: route MBC bank etc...
             }
             _ => {

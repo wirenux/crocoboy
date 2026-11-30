@@ -1,6 +1,6 @@
 use std::{env, fs, process};
 
-use crocoboy::{bus::Bus, cartridge::Cartridge};
+use crocoboy::{bus::Bus, cartridge::Cartridge, cpu::Cpu};
 
 fn main() {
     let Some(path) = env::args().nth(1) else {
@@ -22,4 +22,5 @@ fn main() {
     println!("cartridge type: {}", cart.cartridge_type());
 
     let _bus = Bus::new(cart);
+    let _cpu = Cpu::new();
 }
