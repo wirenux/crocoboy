@@ -21,6 +21,10 @@ fn main() {
     println!("title: {}", cart.title());
     println!("cartridge type: {}", cart.cartridge_type());
 
-    let _bus = Bus::new(cart);
-    let _cpu = Cpu::new();
+    let mut bus = Bus::new(cart);
+    let mut cpu = Cpu::new();
+
+    for _ in 0..100 {
+        cpu.step(&mut bus);
+    }
 }

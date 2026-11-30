@@ -1,19 +1,21 @@
+use crate::bus::Bus;
+
 const FLAG_Z: u8 = 1 << 7;
 const FLAG_N: u8 = 1 << 6;
 const FLAG_H: u8 = 1 << 5;
 const FLAG_C: u8 = 1 << 4;
 
 pub struct Cpu {
-    a: u8,
-    b: u8,
-    c: u8,
-    d: u8,
-    e: u8,
-    f: u8,
-    h: u8,
-    l: u8,
-    pc: u16,
-    sp: u16,
+    pub(crate) a: u8,
+    pub(crate) f: u8,
+    pub(crate) b: u8,
+    pub(crate) c: u8,
+    pub(crate) d: u8,
+    pub(crate) e: u8,
+    pub(crate) h: u8,
+    pub(crate) l: u8,
+    pub(crate) pc: u16,
+    pub(crate) sp: u16,
 }
 
 impl Cpu {
@@ -114,6 +116,19 @@ impl Cpu {
         } else {
             self.f &= !FLAG_C;
         }
+    }
+
+    pub fn fetch_bytes(&mut self, bus: &mut Bus) -> u8 {
+        let byte = bus.read(self.pc);
+        self.pc = self.pc.wrapping_add(1);
+        byte
+    }
+
+    pub fn fetch_word(&mut self, bus: &mut Bus) -> u16 {
+        let lo = self.fetch_bytes(bus) as u16;
+        let hi = self.fetch_bytes(bus) as u16;
+
+        (hi << 8) | lo
     }
 }
 
