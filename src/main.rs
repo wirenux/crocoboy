@@ -1,3 +1,22 @@
+use std::{env, fs, process};
+
+use crocoboy::cartridge::Cartridge;
+
 fn main() {
-    println!("Hello, world!");
+    let Some(path) = env::args().nth(1) else {
+        eprintln!("Usage: crocoboy <rom.gb>");
+        process::exit(1);
+    };
+
+    let rom = fs::read(&path).unwrap_or_else(|e| {
+        eprintln!("Can't read {path}: {e}");
+        process::exit(1)
+    });
+
+    let cart = Cartridge::new(rom).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        process::exit(1);
+    });
+
+    println!("title {}", cart.title());
 }
