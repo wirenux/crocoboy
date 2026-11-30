@@ -1,0 +1,3 @@
+- [ ] Setup cartridge.rs
+- [ ] Load a rom
+- [ ] Get the name / type / info from the rom
