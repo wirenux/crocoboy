@@ -1,3 +1,7 @@
-- [ ] Setup cartridge.rs
-- [ ] Load a rom
-- [ ] Get the name / type / info from the rom
+- [x] Setup cartridge.rs
+- [x] Load a rom
+- [x] Get the name / type / info from the rom
+- [ ] do all opcode for 01-special.gb Blargg's cpu_instrs
+- [ ] add sb & sc to bus to get passed/failed message in the terminal
+- [ ] add banking
+- [ ] add cycle to them
