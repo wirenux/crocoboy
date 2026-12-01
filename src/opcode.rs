@@ -347,8 +347,20 @@ impl Cpu {
                 self.set_flag_h(false);
                 self.set_flag_c(!self.flag_c());
             }
+            0x40 => ld_r_r!(b, b),
+            0x41 => ld_r_r!(b, c),
+            0x42 => ld_r_r!(b, d),
+            0x43 => ld_r_r!(b, e),
+            0x44 => ld_r_r!(b, h),
+            0x45 => ld_r_r!(b, l),
             0x46 => ld_r_hl!(b),
             0x47 => ld_r_r!(b, a),
+            0x48 => ld_r_r!(c, b),
+            0x49 => ld_r_r!(c, c),
+            0x4A => ld_r_r!(c, d),
+            0x4B => ld_r_r!(c, e),
+            0x4C => ld_r_r!(c, h),
+            0x4D => ld_r_r!(c, l),
             0x4E => ld_r_hl!(c),
             0x4F => ld_r_r!(c, a),
             0x50 => ld_r_r!(d, b),
@@ -397,6 +409,7 @@ impl Cpu {
             0x7C => ld_r_r!(a, h),
             0x7D => ld_r_r!(a, l),
             0x7E => ld_r_hl!(a),
+            0x7F => ld_r_r!(a, a),
             0x80 => add_r!(b),
             0x81 => add_r!(c),
             0x82 => add_r!(d),
@@ -408,6 +421,17 @@ impl Cpu {
                 self.add(value);
             }
             0x87 => add_r!(a),
+            0x88 => self.adc(self.b),
+            0x89 => self.adc(self.c),
+            0x8A => self.adc(self.d),
+            0x8B => self.adc(self.e),
+            0x8C => self.adc(self.h),
+            0x8D => self.adc(self.l),
+            0x8E => {
+                let value = bus.read(self.hl());
+                self.adc(value);
+            }
+            0x8F => self.adc(self.a),
             0x90 => sub_r!(b),
             0x91 => sub_r!(c),
             0x92 => sub_r!(d),
@@ -419,6 +443,17 @@ impl Cpu {
                 self.sub(value);
             }
             0x97 => sub_r!(a),
+            0x98 => self.sbc(self.b),
+            0x99 => self.sbc(self.c),
+            0x9A => self.sbc(self.d),
+            0x9B => self.sbc(self.e),
+            0x9C => self.sbc(self.h),
+            0x9D => self.sbc(self.l),
+            0x9E => {
+                let value = bus.read(self.hl());
+                self.sbc(value);
+            }
+            0x9F => self.sbc(self.a),
             0xA0 => and_r!(b),
             0xA1 => and_r!(c),
             0xA2 => and_r!(d),
@@ -483,6 +518,7 @@ impl Cpu {
                 let value = self.fetch_bytes(bus);
                 self.add(value);
             }
+            0xC7 => rst!(0x0000),
             0xC8 => {
                 if self.flag_z() {
                     self.pc = self.pop(bus);
@@ -506,6 +542,7 @@ impl Cpu {
                 let value = self.fetch_bytes(bus);
                 self.adc(value);
             }
+            0xCF => rst!(0x0008),
             0xD0 => {
                 if !self.flag_c() {
                     self.pc = self.pop(bus);
@@ -519,6 +556,7 @@ impl Cpu {
                 let value = self.fetch_bytes(bus);
                 self.sub(value);
             }
+            0xD7 => rst!(0x0010),
             0xD8 => {
                 if self.flag_c() {
                     self.pc = self.pop(bus);
@@ -534,16 +572,19 @@ impl Cpu {
                 let value = self.fetch_bytes(bus);
                 self.sbc(value);
             }
+            0xDF => rst!(0x0018),
             0xE0 => {
                 let offset = self.fetch_bytes(bus) as u16;
                 bus.write(0xFF00 | offset, self.a);
             }
             0xE1 => pop_rr!(set_hl),
+            0xE2 => bus.write(0xFF00 | self.c as u16, self.a),
             0xE5 => push_rr!(hl),
             0xE6 => {
                 let value = self.fetch_bytes(bus);
                 self.and(value);
             }
+            0xE7 => rst!(0x0020),
             0xE8 => {
                 let off = self.fetch_bytes(bus) as i8;
                 self.sp = self.add_sp_signed(off);
@@ -560,11 +601,13 @@ impl Cpu {
                 self.set_flag_h(false);
                 self.set_flag_c(false);
             }
+            0xEF => rst!(0x0028),
             0xF0 => {
                 let offset = self.fetch_bytes(bus) as u16;
                 self.a = bus.read(0xFF00 | offset);
             }
             0xF1 => pop_rr!(set_af),
+            0xF2 => self.a = bus.read(0xFF00 | self.c as u16),
             0xF3 => {
                 self.ime = false;
                 self.ime_pending = false;
@@ -574,6 +617,7 @@ impl Cpu {
                 let value = self.fetch_bytes(bus);
                 self.or(value);
             }
+            0xF7 => rst!(0x0030),
             0xF8 => {
                 let off = self.fetch_bytes(bus) as i8;
                 let result = self.add_sp_signed(off);

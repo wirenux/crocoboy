@@ -14,6 +14,11 @@ pub struct Bus {
     ie: u8,             // 0xFFFF
     sb: u8,
     sc: u8,
+    // MBC1
+    rom_bank: u8,
+    bank2: u8,
+    mode: u8,
+    ram_enabled: bool,
 }
 
 impl Bus {
@@ -29,17 +34,28 @@ impl Bus {
             ie: 0,
             sb: 0x00,
             sc: 0x7E,
+            // MBC1
+            rom_bank: 1,
+            bank2: 0,
+            mode: 0,
+            ram_enabled: false,
         }
     }
 
     pub fn read(&mut self, address: u16) -> u8 {
         match address {
-            0x0000..=0x7FFF => self
-                .cartridge
-                .rom
-                .get(address as usize)
-                .copied()
-                .unwrap_or(0xFF),
+            0x0000..=0x3FFF => {
+                let bank = if self.mode == 1 {
+                    (self.bank2 as usize) << 5
+                } else {
+                    0
+                };
+                self.rom_bytes(bank * 0x4000 + address as usize)
+            }
+            0x4000..=0x7FFF => {
+                let bank = ((self.bank2 as usize) << 5) | self.rom_bank as usize;
+                self.rom_bytes(bank * 0x4000 + (address as usize - 0x4000))
+            }
             0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize],
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize],
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize],
@@ -57,7 +73,13 @@ impl Bus {
 
     pub fn write(&mut self, address: u16, value: u8) {
         match address {
-            0x0000..=0x7FFF => {} // TODO: MBC
+            0x0000..=0x1FFF => self.ram_enabled = value & 0x0F == 0x0A,
+            0x2000..=0x3FFF => {
+                let v = value & 0x1F;
+                self.rom_bank = if v == 0 { 1 } else { v }; // bank 0 maps to 1
+            }
+            0x4000..=0x5FFF => self.bank2 = value & 0x03,
+            0x6000..=0x7FFF => self.mode = value & 0x01,
             0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize] = value,
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize] = value,
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize] = value,
@@ -78,5 +100,9 @@ impl Bus {
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize] = value,
             0xFFFF => self.ie = value,
         }
+    }
+
+    fn rom_bytes(&self, offset: usize) -> u8 {
+        self.cartridge.rom[offset % self.cartridge.rom.len()]
     }
 }

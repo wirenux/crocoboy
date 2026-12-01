@@ -7,8 +7,16 @@
 - [x] pass 01-special.gb
 - [ ] pass `cpu_instrs.gb`
     - [x] 01
-    - [ ] 02
+    - [ ] 02 -> need interupts
     - [x] 03
+    - [x] 04
+    - [x] 05
+    - [x] 06
+    - [x] 07
+    - [x] 08
+    - [x] 09
+    - [x] 10
+    - [x] 11
 - [ ] add banking
 - [ ] add cycle to them
 
