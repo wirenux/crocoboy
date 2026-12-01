@@ -18,6 +18,7 @@ pub struct Cpu {
     pub(crate) sp: u16,
     pub(crate) ime: bool,
     pub(crate) ime_pending: bool,
+    pub(crate) halted: bool,
 }
 
 impl Cpu {
@@ -35,6 +36,7 @@ impl Cpu {
             sp: 0xFFFE,
             ime: false,
             ime_pending: false,
+            halted: false,
         }
     }
 

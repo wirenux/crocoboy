@@ -7,7 +7,7 @@
 - [x] pass 01-special.gb
 - [ ] pass `cpu_instrs.gb`
     - [x] 01
-    - [ ] 02 -> need interupts
+    - [ ] 02 -> need interupts + timer
     - [x] 03
     - [x] 04
     - [x] 05
@@ -18,6 +18,7 @@
     - [x] 10
     - [x] 11
 - [ ] add banking
+    - [x] MBC1
 - [ ] add cycle to them
 
 # readme

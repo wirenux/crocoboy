@@ -203,6 +203,14 @@ impl Cpu {
             }};
         }
 
+        if self.halted {
+            if bus.pending_interrupts() != 0 {
+                self.halted = false
+            } else {
+                return;
+            }
+        }
+
         let pending = bus.pending_interrupts();
         if self.ime && pending != 0 {
             let bit = pending.trailing_zeros() as u8;
@@ -411,6 +419,7 @@ impl Cpu {
             0x73 => ld_hl_r!(e),
             0x74 => ld_hl_r!(h),
             0x75 => ld_hl_r!(l),
+            0x76 => self.halted = true,
             0x77 => ld_hl_r!(a),
             0x78 => ld_r_r!(a, b),
             0x79 => ld_r_r!(a, c),
