@@ -149,6 +149,22 @@ impl Cpu {
         self.sp = self.sp.wrapping_add(1);
         (hi << 8) | lo
     }
+
+    pub fn cp(&mut self, value: u8) {
+        let a = self.a;
+        self.set_flag_z(a == value);
+        self.set_flag_n(true);
+        self.set_flag_h((a & 0x0F) < (value & 0x0F));
+        self.set_flag_c(a < value);
+    }
+
+    pub fn and(&mut self, value: u8) {
+        self.a &= value;
+        self.set_flag_z(self.a == 0);
+        self.set_flag_n(false);
+        self.set_flag_h(true);
+        self.set_flag_c(false);
+    }
 }
 
 impl Default for Cpu {
