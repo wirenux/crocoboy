@@ -294,6 +294,27 @@ impl Cpu {
         self.set_flag_c((hl as u32 + value as u32) > 0xFFFF);
         self.set_hl(result);
     }
+
+    pub fn add_sp_signed(&mut self, off: i8) -> u16 {
+        let sp = self.sp;
+        let off_u = off as u8 as u16;
+        self.set_flag_z(false);
+        self.set_flag_n(false);
+        self.set_flag_h((sp & 0x000F) + (off_u & 0x000F) > 0x000F);
+        self.set_flag_c((sp & 0x00FF) + (off_u & 0x00FF) > 0x00FF);
+        sp.wrapping_add_signed(off as i16)
+    }
+
+    pub fn sbc(&mut self, value: u8) {
+        let a = self.a;
+        let c = self.flag_c() as u8;
+        let result = a.wrapping_sub(value).wrapping_sub(c);
+        self.set_flag_z(result == 0);
+        self.set_flag_n(true);
+        self.set_flag_h((a & 0x0F) < (value & 0x0F) + c);
+        self.set_flag_c((a as u16) < value as u16 + c as u16);
+        self.a = result;
+    }
 }
 
 impl Default for Cpu {

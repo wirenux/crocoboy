@@ -221,6 +221,11 @@ impl Cpu {
                 self.a = self.rlc(self.a);
                 self.set_flag_z(false);
             }
+            0x08 => {
+                let addr = self.fetch_word(bus);
+                bus.write(addr, self.sp as u8);
+                bus.write(addr.wrapping_add(1), (self.sp >> 8) as u8);
+            }
             0x09 => self.add_hl(self.bc()),
             0x0A => self.a = bus.read(self.bc()),
             0x0B => dec_rr!(bc, set_bc),
@@ -231,12 +236,17 @@ impl Cpu {
                 self.a = self.rrc(self.a);
                 self.set_flag_z(false);
             }
+            0x10 => {
+                let _ = self.fetch_bytes(bus);
+            }
             0x11 => ld_rr_d16!(set_de),
             0x12 => {
                 bus.write(self.de(), self.a);
             }
             0x13 => inc_rr!(de, set_de),
             0x14 => inc_r!(d),
+            0x15 => dec_r!(d),
+            0x16 => ld_r_d8!(d),
             0x17 => {
                 self.a = self.rl(self.a);
                 self.set_flag_z(false);
@@ -247,6 +257,7 @@ impl Cpu {
             0x1B => dec_rr!(de, set_de),
             0x1C => inc_r!(e),
             0x1D => dec_r!(e),
+            0x1E => ld_r_d8!(e),
             0x1F => {
                 self.a = self.rr(self.a);
                 self.set_flag_z(false);
@@ -295,6 +306,7 @@ impl Cpu {
             0x2B => dec_rr!(hl, set_hl),
             0x2C => inc_r!(l),
             0x2D => dec_r!(l),
+            0x2E => ld_r_d8!(l),
             0x2F => {
                 self.a = !self.a;
                 self.set_flag_n(true);
@@ -313,6 +325,10 @@ impl Cpu {
                 let v = bus.read(self.hl());
                 let r = self.dec8(v);
                 bus.write(self.hl(), r);
+            }
+            0x36 => {
+                let value = self.fetch_bytes(bus);
+                bus.write(self.hl(), value);
             }
             0x37 => {
                 self.set_flag_n(false);
@@ -335,8 +351,20 @@ impl Cpu {
             0x47 => ld_r_r!(b, a),
             0x4E => ld_r_hl!(c),
             0x4F => ld_r_r!(c, a),
+            0x50 => ld_r_r!(d, b),
+            0x51 => ld_r_r!(d, c),
+            0x52 => ld_r_r!(d, d),
+            0x53 => ld_r_r!(d, e),
+            0x54 => ld_r_r!(d, h),
+            0x55 => ld_r_r!(d, l),
             0x56 => ld_r_hl!(d),
             0x57 => ld_r_r!(d, a),
+            0x58 => ld_r_r!(e, b),
+            0x59 => ld_r_r!(e, c),
+            0x5A => ld_r_r!(e, d),
+            0x5B => ld_r_r!(e, e),
+            0x5C => ld_r_r!(e, h),
+            0x5D => ld_r_r!(e, l),
             0x5E => ld_r_hl!(e),
             0x5F => ld_r_r!(e, a),
             0x60 => ld_r_r!(h, b),
@@ -347,6 +375,12 @@ impl Cpu {
             0x65 => ld_r_r!(h, l),
             0x66 => ld_r_hl!(h),
             0x67 => ld_r_r!(h, a),
+            0x68 => ld_r_r!(l, b),
+            0x69 => ld_r_r!(l, c),
+            0x6A => ld_r_r!(l, d),
+            0x6B => ld_r_r!(l, e),
+            0x6C => ld_r_r!(l, h),
+            0x6D => ld_r_r!(l, l),
             0x6E => ld_r_hl!(l),
             0x6F => ld_r_r!(l, a),
             0x70 => ld_hl_r!(b),
@@ -496,6 +530,10 @@ impl Cpu {
             }
             0xDA => jp_cc!(self, self.flag_c()),
             0xDC => call_cc!(self, self.flag_c()),
+            0xDE => {
+                let value = self.fetch_bytes(bus);
+                self.sbc(value);
+            }
             0xE0 => {
                 let offset = self.fetch_bytes(bus) as u16;
                 bus.write(0xFF00 | offset, self.a);
@@ -505,6 +543,10 @@ impl Cpu {
             0xE6 => {
                 let value = self.fetch_bytes(bus);
                 self.and(value);
+            }
+            0xE8 => {
+                let off = self.fetch_bytes(bus) as i8;
+                self.sp = self.add_sp_signed(off);
             }
             0xE9 => self.pc = self.hl(),
             0xEA => {
@@ -532,6 +574,12 @@ impl Cpu {
                 let value = self.fetch_bytes(bus);
                 self.or(value);
             }
+            0xF8 => {
+                let off = self.fetch_bytes(bus) as i8;
+                let result = self.add_sp_signed(off);
+                self.set_hl(result);
+            }
+            0xF9 => self.sp = self.hl(),
             0xFA => {
                 let addr = self.fetch_word(bus);
                 self.a = bus.read(addr);

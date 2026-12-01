@@ -5,6 +5,10 @@
 - [x] add sb & sc to bus to get passed/failed message in the terminal
 - [x] add memory in bus.rs
 - [x] pass 01-special.gb
+- [ ] pass `cpu_instrs.gb`
+    - [x] 01
+    - [ ] 02
+    - [x] 03
 - [ ] add banking
 - [ ] add cycle to them
 
