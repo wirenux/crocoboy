@@ -319,7 +319,7 @@ impl Cpu {
                 self.set_flag_h(false);
                 self.set_flag_c(true);
             }
-            0x38 => jr_cc!(self, !self.flag_c()),
+            0x38 => jr_cc!(self, self.flag_c()),
             0x39 => self.add_hl(self.sp),
             0x3A => ld_hl_inc_dec!(load, wrapping_sub),
             0x3B => self.sp = self.sp.wrapping_sub(1),
@@ -339,7 +339,14 @@ impl Cpu {
             0x57 => ld_r_r!(d, a),
             0x5E => ld_r_hl!(e),
             0x5F => ld_r_r!(e, a),
+            0x60 => ld_r_r!(h, b),
+            0x61 => ld_r_r!(h, c),
+            0x62 => ld_r_r!(h, d),
+            0x63 => ld_r_r!(h, e),
+            0x64 => ld_r_r!(h, h),
+            0x65 => ld_r_r!(h, l),
             0x66 => ld_r_hl!(h),
+            0x67 => ld_r_r!(h, a),
             0x6E => ld_r_hl!(l),
             0x6F => ld_r_r!(l, a),
             0x70 => ld_hl_r!(b),
@@ -530,7 +537,7 @@ impl Cpu {
                 self.a = bus.read(addr);
             }
             0xFB => {
-                self.ime = true;
+                self.ime_pending = true;
             }
             0xFE => {
                 let value = self.fetch_bytes(bus);
