@@ -176,6 +176,17 @@ impl Cpu {
         self.a = result;
     }
 
+    pub fn adc(&mut self, value: u8) {
+        let a = self.a;
+        let c = self.flag_c() as u8;
+        let result = a.wrapping_add(value).wrapping_add(c);
+        self.set_flag_z(result == 0);
+        self.set_flag_n(false);
+        self.set_flag_h((a & 0x0F) + (value & 0x0F) + c > 0x0F);
+        self.set_flag_c(a as u16 + value as u16 + c as u16 > 0xFF);
+        self.a = result;
+    }
+
     pub fn sub(&mut self, value: u8) {
         self.cp(value);
         self.a = self.a.wrapping_sub(value);
@@ -249,6 +260,39 @@ impl Cpu {
 
     pub fn srl(&mut self, v: u8) -> u8 {
         self.shift_flags(v >> 1, v & 0x01 != 0)
+    }
+
+    pub fn or(&mut self, value: u8) {
+        self.a |= value;
+        self.set_flag_z(self.a == 0);
+        self.set_flag_n(false);
+        self.set_flag_h(false);
+        self.set_flag_c(false);
+    }
+
+    pub fn inc8(&mut self, v: u8) -> u8 {
+        let result = v.wrapping_add(1);
+        self.set_flag_z(result == 0);
+        self.set_flag_n(false);
+        self.set_flag_h(v & 0x0F == 0x0F);
+        result
+    }
+
+    pub fn dec8(&mut self, v: u8) -> u8 {
+        let result = v.wrapping_sub(1);
+        self.set_flag_z(result == 0);
+        self.set_flag_n(true);
+        self.set_flag_h(v & 0x0F == 0x00);
+        result
+    }
+
+    pub fn add_hl(&mut self, value: u16) {
+        let hl = self.hl();
+        let result = hl.wrapping_add(value);
+        self.set_flag_n(false);
+        self.set_flag_h((hl & 0x0FFF) + (value & 0x0FFF) > 0x0FFF);
+        self.set_flag_c((hl as u32 + value as u32) > 0xFFFF);
+        self.set_hl(result);
     }
 }
 

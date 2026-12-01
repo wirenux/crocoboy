@@ -193,6 +193,16 @@ impl Cpu {
             }};
         }
 
+        macro_rules! jp_cc {
+            ($self:ident, $cond:expr) => {{
+                let addr = $self.fetch_word(bus);
+                if $cond {
+                    $self.pc = addr;
+                }
+                // TODO: add cycle here too (12 cycles / 3 M-cycles)
+            }};
+        }
+
         let opcode = self.fetch_bytes(bus);
         // eprintln!("Next opcode: {:02X}", opcode);
 
@@ -202,15 +212,19 @@ impl Cpu {
             // TODO: add cycle to every opcode
             0x00 => {}
             0x01 => ld_rr_d16!(set_bc),
+            0x02 => bus.write(self.bc(), self.a),
             0x03 => inc_rr!(bc, set_bc),
+            0x04 => inc_r!(b),
             0x05 => dec_r!(b),
             0x06 => ld_r_d8!(b),
             0x07 => {
                 self.a = self.rlc(self.a);
                 self.set_flag_z(false);
             }
+            0x09 => self.add_hl(self.bc()),
             0x0A => self.a = bus.read(self.bc()),
             0x0B => dec_rr!(bc, set_bc),
+            0x0C => inc_r!(c),
             0x0D => dec_r!(c),
             0x0E => ld_r_d8!(c),
             0x0F => {
@@ -228,9 +242,11 @@ impl Cpu {
                 self.set_flag_z(false);
             }
             0x18 => jr_cc!(self, true),
+            0x19 => self.add_hl(self.de()),
             0x1A => self.a = bus.read(self.de()),
             0x1B => dec_rr!(de, set_de),
             0x1C => inc_r!(e),
+            0x1D => dec_r!(e),
             0x1F => {
                 self.a = self.rr(self.a);
                 self.set_flag_z(false);
@@ -240,27 +256,92 @@ impl Cpu {
             0x22 => ld_hl_inc_dec!(store, wrapping_add),
             0x23 => inc_rr!(hl, set_hl),
             0x24 => inc_r!(h),
+            0x25 => dec_r!(h),
             0x26 => ld_r_d8!(h),
+            0x27 => {
+                let mut a = self.a;
+                let mut adjust: u8 = 0;
+                let mut carry = self.flag_c();
+
+                if self.flag_n() {
+                    // after a subtraction: only adjust, never set carry
+                    if self.flag_h() {
+                        adjust |= 0x06;
+                    }
+                    if carry {
+                        adjust |= 0x60;
+                    }
+                    a = a.wrapping_sub(adjust);
+                } else {
+                    // after an addition
+                    if self.flag_h() || (a & 0x0F) > 0x09 {
+                        adjust |= 0x06;
+                    }
+                    if carry || a > 0x99 {
+                        adjust |= 0x60;
+                        carry = true;
+                    }
+                    a = a.wrapping_add(adjust);
+                }
+
+                self.a = a;
+                self.set_flag_z(a == 0);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }
             0x28 => jr_cc!(self, self.flag_z()),
+            0x29 => self.add_hl(self.hl()),
             0x2A => ld_hl_inc_dec!(load, wrapping_add),
             0x2B => dec_rr!(hl, set_hl),
             0x2C => inc_r!(l),
             0x2D => dec_r!(l),
+            0x2F => {
+                self.a = !self.a;
+                self.set_flag_n(true);
+                self.set_flag_h(true);
+            }
             0x30 => jr_cc!(self, !self.flag_c()),
             0x31 => ld_rr_d16!(sp),
             0x32 => ld_hl_inc_dec!(store, wrapping_sub),
             0x33 => self.sp = self.sp.wrapping_add(1),
+            0x34 => {
+                let v = bus.read(self.hl());
+                let r = self.inc8(v);
+                bus.write(self.hl(), r);
+            }
+            0x35 => {
+                let v = bus.read(self.hl());
+                let r = self.dec8(v);
+                bus.write(self.hl(), r);
+            }
+            0x37 => {
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(true);
+            }
             0x38 => jr_cc!(self, !self.flag_c()),
+            0x39 => self.add_hl(self.sp),
             0x3A => ld_hl_inc_dec!(load, wrapping_sub),
             0x3B => self.sp = self.sp.wrapping_sub(1),
+            0x3C => inc_r!(a),
+            0x3D => dec_r!(a),
             0x3E => ld_r_d8!(a),
+            0x3F => {
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(!self.flag_c());
+            }
             0x46 => ld_r_hl!(b),
             0x47 => ld_r_r!(b, a),
             0x4E => ld_r_hl!(c),
+            0x4F => ld_r_r!(c, a),
             0x56 => ld_r_hl!(d),
+            0x57 => ld_r_r!(d, a),
             0x5E => ld_r_hl!(e),
+            0x5F => ld_r_r!(e, a),
             0x66 => ld_r_hl!(h),
             0x6E => ld_r_hl!(l),
+            0x6F => ld_r_r!(l, a),
             0x70 => ld_hl_r!(b),
             0x71 => ld_hl_r!(c),
             0x72 => ld_hl_r!(d),
@@ -328,6 +409,10 @@ impl Cpu {
             0xB3 => or_r!(e),
             0xB4 => or_r!(h),
             0xB5 => or_r!(l),
+            0xB6 => {
+                let value = bus.read(self.hl());
+                self.or(value);
+            }
             0xB7 => or_r!(a),
             0xB8 => cp_r!(b),
             0xB9 => cp_r!(c),
@@ -346,6 +431,7 @@ impl Cpu {
                 }
             }
             0xC1 => pop_rr!(set_bc),
+            0xC2 => jp_cc!(self, !self.flag_z()),
             0xC3 => {
                 let addr = self.fetch_word(bus);
                 self.pc = addr;
@@ -364,6 +450,7 @@ impl Cpu {
             0xC9 => {
                 self.pc = self.pop(bus);
             }
+            0xCA => jp_cc!(self, self.flag_z()),
             0xCB => {
                 let cb_opcode = self.fetch_bytes(bus);
                 self.step_cb(bus, cb_opcode);
@@ -374,12 +461,17 @@ impl Cpu {
                 self.push(bus, self.pc);
                 self.pc = addr;
             }
+            0xCE => {
+                let value = self.fetch_bytes(bus);
+                self.adc(value);
+            }
             0xD0 => {
                 if !self.flag_c() {
                     self.pc = self.pop(bus);
                 }
             }
             0xD1 => pop_rr!(set_de),
+            0xD2 => jp_cc!(self, !self.flag_c()),
             0xD4 => call_cc!(self, !self.flag_c()),
             0xD5 => push_rr!(de),
             0xD6 => {
@@ -395,6 +487,7 @@ impl Cpu {
                 self.pc = self.pop(bus);
                 self.ime = true;
             }
+            0xDA => jp_cc!(self, self.flag_c()),
             0xDC => call_cc!(self, self.flag_c()),
             0xE0 => {
                 let offset = self.fetch_bytes(bus) as u16;
@@ -406,6 +499,7 @@ impl Cpu {
                 let value = self.fetch_bytes(bus);
                 self.and(value);
             }
+            0xE9 => self.pc = self.hl(),
             0xEA => {
                 let addr = self.fetch_word(bus);
                 bus.write(addr, self.a);
@@ -427,6 +521,10 @@ impl Cpu {
                 self.ime_pending = false;
             }
             0xF5 => push_rr!(af),
+            0xF6 => {
+                let value = self.fetch_bytes(bus);
+                self.or(value);
+            }
             0xFA => {
                 let addr = self.fetch_word(bus);
                 self.a = bus.read(addr);
