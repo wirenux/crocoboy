@@ -105,4 +105,12 @@ impl Bus {
     fn rom_bytes(&self, offset: usize) -> u8 {
         self.cartridge.rom[offset % self.cartridge.rom.len()]
     }
+
+    pub fn pending_interrupts(&self) -> u8 {
+        self.ie & self.io[0x0F] & 0x1F
+    }
+
+    pub fn clear_interrupt(&mut self, bit: u8) {
+        self.io[0x0F] &= !(1 << bit);
+    }
 }

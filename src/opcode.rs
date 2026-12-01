@@ -203,6 +203,16 @@ impl Cpu {
             }};
         }
 
+        let pending = bus.pending_interrupts();
+        if self.ime && pending != 0 {
+            let bit = pending.trailing_zeros() as u8;
+            self.ime = false;
+            bus.clear_interrupt(bit);
+            self.push(bus, self.pc);
+            self.pc = 0x0040 + 8 * bit as u16;
+            return;
+        }
+
         let opcode = self.fetch_bytes(bus);
         // eprintln!("Next opcode: {:02X}", opcode);
 
