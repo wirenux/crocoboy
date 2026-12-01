@@ -24,7 +24,7 @@ fn main() {
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
 
-    for _ in 0..100 {
+    for _ in 0..100_000_000 {
         cpu.step(&mut bus);
     }
 }

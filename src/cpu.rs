@@ -16,6 +16,8 @@ pub struct Cpu {
     pub(crate) l: u8,
     pub(crate) pc: u16,
     pub(crate) sp: u16,
+    pub(crate) ime: bool,
+    pub(crate) ime_pending: bool,
 }
 
 impl Cpu {
@@ -31,6 +33,8 @@ impl Cpu {
             l: 0x4D,
             pc: 0x0100,
             sp: 0xFFFE,
+            ime: false,
+            ime_pending: false,
         }
     }
 
@@ -128,6 +132,21 @@ impl Cpu {
         let lo = self.fetch_bytes(bus) as u16;
         let hi = self.fetch_bytes(bus) as u16;
 
+        (hi << 8) | lo
+    }
+
+    pub fn push(&mut self, bus: &mut Bus, val: u16) {
+        self.sp = self.sp.wrapping_sub(1);
+        bus.write(self.sp, (val >> 8) as u8);
+        self.sp = self.sp.wrapping_sub(1);
+        bus.write(self.sp, val as u8);
+    }
+
+    pub fn pop(&mut self, bus: &mut Bus) -> u16 {
+        let lo = bus.read(self.sp) as u16;
+        self.sp = self.sp.wrapping_add(1);
+        let hi = bus.read(self.sp) as u16;
+        self.sp = self.sp.wrapping_add(1);
         (hi << 8) | lo
     }
 }
