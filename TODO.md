@@ -19,7 +19,8 @@
     - [x] 11
 - [ ] add banking
     - [x] MBC1
-- [ ] add cycle to them
+- [ ] add cycle to step()
+- [ ] add Bus::tick
 
 # readme
 
