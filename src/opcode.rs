@@ -9,6 +9,20 @@ impl Cpu {
             }};
         }
 
+        macro_rules! ld_hl_r {
+            ($src:ident) => {{
+                bus.write(self.hl(), self.$src)
+                // TODO: add cycle here too
+            }};
+        }
+
+        macro_rules! ld_r_hl {
+            ($dst:ident) => {{
+                self.$dst = bus.read(self.hl());
+                // TODO: add cycle here too
+            }};
+        }
+
         macro_rules! ld_r_d8 {
             ($dst:ident) => {{
                 self.$dst = self.fetch_bytes(bus);
@@ -139,6 +153,46 @@ impl Cpu {
             }};
         }
 
+        macro_rules! xor_r {
+            ($src:ident) => {{
+                self.a ^= self.$src;
+                self.set_flag_z(self.a == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+                // TODO: add cycle here too (12 cycles / 3 M-cycles)
+            }};
+        }
+
+        macro_rules! ld_hl_inc_dec {
+            (store, $op:ident) => {{
+                let hl = self.hl();
+                bus.write(hl, self.a);
+                self.set_hl(hl.$op(1));
+                // TODO: add cycle here too (8 cycles / 2 M-cycles)
+            }};
+            (load, $op:ident) => {{
+                let hl = self.hl();
+                self.a = bus.read(hl);
+                self.set_hl(hl.$op(1));
+                // TODO: add cycle here too (8 cycles / 2 M-cycles)
+            }};
+        }
+
+        macro_rules! add_r {
+            ($src:ident) => {{
+                self.add(self.$src);
+                // TODO: add cycle here too (12 cycles / 3 M-cycles)
+            }};
+        }
+
+        macro_rules! sub_r {
+            ($src:ident) => {{
+                self.sub(self.$src);
+                // TODO: add cycle here too (12 cycles / 3 M-cycles)
+            }};
+        }
+
         let opcode = self.fetch_bytes(bus);
         // eprintln!("Next opcode: {:02X}", opcode);
 
@@ -149,41 +203,100 @@ impl Cpu {
             0x00 => {}
             0x01 => ld_rr_d16!(set_bc),
             0x03 => inc_rr!(bc, set_bc),
+            0x05 => dec_r!(b),
             0x06 => ld_r_d8!(b),
+            0x07 => {
+                self.a = self.rlc(self.a);
+                self.set_flag_z(false);
+            }
+            0x0A => self.a = bus.read(self.bc()),
             0x0B => dec_rr!(bc, set_bc),
             0x0D => dec_r!(c),
             0x0E => ld_r_d8!(c),
+            0x0F => {
+                self.a = self.rrc(self.a);
+                self.set_flag_z(false);
+            }
             0x11 => ld_rr_d16!(set_de),
             0x12 => {
                 bus.write(self.de(), self.a);
             }
             0x13 => inc_rr!(de, set_de),
             0x14 => inc_r!(d),
+            0x17 => {
+                self.a = self.rl(self.a);
+                self.set_flag_z(false);
+            }
             0x18 => jr_cc!(self, true),
+            0x1A => self.a = bus.read(self.de()),
             0x1B => dec_rr!(de, set_de),
             0x1C => inc_r!(e),
+            0x1F => {
+                self.a = self.rr(self.a);
+                self.set_flag_z(false);
+            }
             0x20 => jr_cc!(self, !self.flag_z()),
             0x21 => ld_rr_d16!(set_hl),
+            0x22 => ld_hl_inc_dec!(store, wrapping_add),
             0x23 => inc_rr!(hl, set_hl),
+            0x24 => inc_r!(h),
+            0x26 => ld_r_d8!(h),
             0x28 => jr_cc!(self, self.flag_z()),
-            0x2A => {
-                self.a = bus.read(self.hl());
-                self.set_hl(self.hl().wrapping_add(1));
-            }
+            0x2A => ld_hl_inc_dec!(load, wrapping_add),
             0x2B => dec_rr!(hl, set_hl),
+            0x2C => inc_r!(l),
+            0x2D => dec_r!(l),
             0x30 => jr_cc!(self, !self.flag_c()),
             0x31 => ld_rr_d16!(sp),
+            0x32 => ld_hl_inc_dec!(store, wrapping_sub),
             0x33 => self.sp = self.sp.wrapping_add(1),
             0x38 => jr_cc!(self, !self.flag_c()),
+            0x3A => ld_hl_inc_dec!(load, wrapping_sub),
             0x3B => self.sp = self.sp.wrapping_sub(1),
             0x3E => ld_r_d8!(a),
+            0x46 => ld_r_hl!(b),
             0x47 => ld_r_r!(b, a),
+            0x4E => ld_r_hl!(c),
+            0x56 => ld_r_hl!(d),
+            0x5E => ld_r_hl!(e),
+            0x66 => ld_r_hl!(h),
+            0x6E => ld_r_hl!(l),
+            0x70 => ld_hl_r!(b),
+            0x71 => ld_hl_r!(c),
+            0x72 => ld_hl_r!(d),
+            0x73 => ld_hl_r!(e),
+            0x74 => ld_hl_r!(h),
+            0x75 => ld_hl_r!(l),
+            0x77 => ld_hl_r!(a),
             0x78 => ld_r_r!(a, b),
             0x79 => ld_r_r!(a, c),
             0x7A => ld_r_r!(a, d),
             0x7B => ld_r_r!(a, e),
             0x7C => ld_r_r!(a, h),
             0x7D => ld_r_r!(a, l),
+            0x7E => ld_r_hl!(a),
+            0x80 => add_r!(b),
+            0x81 => add_r!(c),
+            0x82 => add_r!(d),
+            0x83 => add_r!(e),
+            0x84 => add_r!(h),
+            0x85 => add_r!(l),
+            0x86 => {
+                let value = bus.read(self.hl());
+                self.add(value);
+            }
+            0x87 => add_r!(a),
+            0x90 => sub_r!(b),
+            0x91 => sub_r!(c),
+            0x92 => sub_r!(d),
+            0x93 => sub_r!(e),
+            0x94 => sub_r!(h),
+            0x95 => sub_r!(l),
+            0x96 => {
+                let value = bus.read(self.hl());
+                self.sub(value);
+            }
+            0x97 => sub_r!(a),
             0xA0 => and_r!(b),
             0xA1 => and_r!(c),
             0xA2 => and_r!(d),
@@ -195,6 +308,20 @@ impl Cpu {
                 self.and(value);
             }
             0xA7 => and_r!(a),
+            0xA8 => xor_r!(b),
+            0xA9 => xor_r!(c),
+            0xAA => xor_r!(d),
+            0xAB => xor_r!(e),
+            0xAC => xor_r!(h),
+            0xAD => xor_r!(l),
+            0xAE => {
+                self.a ^= bus.read(self.hl());
+                self.set_flag_z(self.a == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            }
+            0xAF => xor_r!(a),
             0xB0 => or_r!(b),
             0xB1 => or_r!(c),
             0xB2 => or_r!(d),
@@ -225,6 +352,10 @@ impl Cpu {
             }
             0xC4 => call_cc!(self, !self.flag_z()),
             0xC5 => push_rr!(bc),
+            0xC6 => {
+                let value = self.fetch_bytes(bus);
+                self.add(value);
+            }
             0xC8 => {
                 if self.flag_z() {
                     self.pc = self.pop(bus);
@@ -232,6 +363,10 @@ impl Cpu {
             }
             0xC9 => {
                 self.pc = self.pop(bus);
+            }
+            0xCB => {
+                let cb_opcode = self.fetch_bytes(bus);
+                self.step_cb(bus, cb_opcode);
             }
             0xCC => call_cc!(self, self.flag_z()),
             0xCD => {
@@ -247,6 +382,10 @@ impl Cpu {
             0xD1 => pop_rr!(set_de),
             0xD4 => call_cc!(self, !self.flag_c()),
             0xD5 => push_rr!(de),
+            0xD6 => {
+                let value = self.fetch_bytes(bus);
+                self.sub(value);
+            }
             0xD8 => {
                 if self.flag_c() {
                     self.pc = self.pop(bus);
@@ -270,6 +409,13 @@ impl Cpu {
             0xEA => {
                 let addr = self.fetch_word(bus);
                 bus.write(addr, self.a);
+            }
+            0xEE => {
+                self.a ^= self.fetch_bytes(bus);
+                self.set_flag_z(self.a == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
             }
             0xF0 => {
                 let offset = self.fetch_bytes(bus) as u16;
@@ -299,6 +445,37 @@ impl Cpu {
         if enable_ime_after {
             self.ime = true;
             self.ime_pending = false;
+        }
+    }
+
+    pub fn step_cb(&mut self, bus: &mut Bus, op: u8) {
+        let target = op & 0x07;
+        let bit = (op >> 3) & 0x07;
+        let value = self.read_r8(bus, target);
+
+        match op >> 6 {
+            0b00 => {
+                let result = match bit {
+                    0 => self.rlc(value),
+                    1 => self.rrc(value),
+                    2 => self.rl(value),
+                    3 => self.rr(value),
+                    4 => self.sla(value),
+                    5 => self.sra(value),
+                    6 => self.swap(value),
+                    7 => self.srl(value),
+                    _ => unreachable!(),
+                };
+                self.write_r8(bus, target, result);
+            }
+            0b01 => {
+                self.set_flag_z(value & (1 << bit) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            }
+            0b10 => self.write_r8(bus, target, value & !(1 << bit)), // RES
+            0b11 => self.write_r8(bus, target, value | (1 << bit)),  // SET
+            _ => unreachable!(),
         }
     }
 }

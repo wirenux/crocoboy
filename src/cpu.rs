@@ -165,6 +165,91 @@ impl Cpu {
         self.set_flag_h(true);
         self.set_flag_c(false);
     }
+
+    pub fn add(&mut self, value: u8) {
+        let a = self.a;
+        let (result, carry) = a.overflowing_add(value);
+        self.set_flag_z(result == 0);
+        self.set_flag_n(false);
+        self.set_flag_h((a & 0x0F) + (value & 0x0F) > 0x0F);
+        self.set_flag_c(carry);
+        self.a = result;
+    }
+
+    pub fn sub(&mut self, value: u8) {
+        self.cp(value);
+        self.a = self.a.wrapping_sub(value);
+    }
+
+    pub fn read_r8(&mut self, bus: &mut Bus, idx: u8) -> u8 {
+        match idx {
+            0 => self.b,
+            1 => self.c,
+            2 => self.d,
+            3 => self.e,
+            4 => self.h,
+            5 => self.l,
+            6 => bus.read(self.hl()),
+            7 => self.a,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn write_r8(&mut self, bus: &mut Bus, idx: u8, value: u8) {
+        match idx {
+            0 => self.b = value,
+            1 => self.c = value,
+            2 => self.d = value,
+            3 => self.e = value,
+            4 => self.h = value,
+            5 => self.l = value,
+            6 => bus.write(self.hl(), value),
+            7 => self.a = value,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn shift_flags(&mut self, result: u8, carry: bool) -> u8 {
+        self.set_flag_z(result == 0);
+        self.set_flag_n(false);
+        self.set_flag_h(false);
+        self.set_flag_c(carry);
+        result
+    }
+
+    pub fn rlc(&mut self, v: u8) -> u8 {
+        self.shift_flags(v.rotate_left(1), v & 0x80 != 0)
+    }
+
+    pub fn rrc(&mut self, v: u8) -> u8 {
+        self.shift_flags(v.rotate_right(1), v & 0x01 != 0)
+    }
+
+    pub fn rl(&mut self, v: u8) -> u8 {
+        let r = (v << 1) | self.flag_c() as u8;
+        self.shift_flags(r, v & 0x80 != 0)
+    }
+
+    pub fn rr(&mut self, v: u8) -> u8 {
+        let r = (v >> 1) | ((self.flag_c() as u8) << 7);
+        self.shift_flags(r, v & 0x01 != 0)
+    }
+
+    pub fn sla(&mut self, v: u8) -> u8 {
+        self.shift_flags(v << 1, v & 0x80 != 0)
+    }
+
+    pub fn sra(&mut self, v: u8) -> u8 {
+        self.shift_flags((v >> 1) | (v & 0x80), v & 0x01 != 0)
+    }
+
+    pub fn swap(&mut self, v: u8) -> u8 {
+        self.shift_flags(v.rotate_left(4), false)
+    }
+
+    pub fn srl(&mut self, v: u8) -> u8 {
+        self.shift_flags(v >> 1, v & 0x01 != 0)
+    }
 }
 
 impl Default for Cpu {
