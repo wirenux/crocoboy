@@ -27,7 +27,7 @@
 - [x] CPU ! :YAY:
 - [ ] PPU
     - [x] background
-    - [ ] sprite
+    - [x] sprite
     - [ ] window
 - [x] joypad
 

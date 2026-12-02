@@ -14,6 +14,17 @@ pub struct Ppu {
     pub vram: [u8; 0x2000],
     pub framebuffer: Vec<u8>,
     pub frame_ready: bool,
+    pub oam: [u8; 0xA0],
+    pub obp0: u8,
+    pub obp1: u8,
+}
+
+struct Sprite {
+    y: i16,
+    x: i16,
+    tile: u8,
+    flags: u8,
+    index: usize,
 }
 
 impl Ppu {
@@ -30,6 +41,9 @@ impl Ppu {
             vram: [0; 0x2000],
             framebuffer: vec![0; SCREEN_W * SCREEN_H],
             frame_ready: false,
+            oam: [0; 0xA0],
+            obp0: 0x00,
+            obp1: 0x00,
         }
     }
 
@@ -96,12 +110,7 @@ impl Ppu {
         }
     }
 
-    fn tile_pixel(&self, tile_idx: u8, x: u8, y: u8) -> u8 {
-        let base: usize = if self.lcdc & 0x10 != 0 {
-            tile_idx as usize * 16
-        } else {
-            (0x1000 + (tile_idx as i8 as i32) * 16) as usize
-        };
+    fn decode_tile_pixel(&self, base: usize, x: u8, y: u8) -> u8 {
         let row = base + (y % 8) as usize * 2;
         let lo = self.vram[row];
         let hi = self.vram[row + 1];
@@ -109,8 +118,97 @@ impl Ppu {
         (((hi >> bit) & 1) << 1) | ((lo >> bit) & 1)
     }
 
+    fn tile_pixel(&self, tile_idx: u8, x: u8, y: u8) -> u8 {
+        let base: usize = if self.lcdc & 0x10 != 0 {
+            tile_idx as usize * 16
+        } else {
+            (0x1000 + (tile_idx as i8 as i32) * 16) as usize
+        };
+        self.decode_tile_pixel(base, x, y)
+    }
+
+    fn sprite_on_line(&self, ly: i16) -> Vec<Sprite> {
+        let height: i16 = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
+        let mut found = Vec::with_capacity(10);
+
+        for (index, chunk) in self.oam.chunks_exact(4).enumerate() {
+            let y = chunk[0] as i16 - 16;
+            let x = chunk[1] as i16 - 8;
+            if ly >= y && ly < y + height {
+                found.push(Sprite {
+                    y,
+                    x,
+                    tile: chunk[2],
+                    flags: chunk[3],
+                    index,
+                });
+                if found.len() == 10 {
+                    break;
+                }
+            }
+        }
+
+        found
+    }
+
+    fn render_sprites(&mut self, bg_ids: &[u8; SCREEN_W]) {
+        if self.lcdc & 0x02 == 0 {
+            return;
+        }
+
+        let height: i16 = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
+        let ly_i16 = self.ly as i16;
+        let mut sprites = self.sprite_on_line(ly_i16);
+
+        sprites.sort_by(|a, b| (b.x, b.index).cmp(&(a.x, a.index)));
+
+        for sprite in sprites {
+            let mut row = ly_i16 - sprite.y;
+            if sprite.flags & 0x40 != 0 {
+                row = height - 1 - row;
+            }
+
+            let tile_idx = if height == 16 {
+                (sprite.tile & 0xFE) + (row / 8) as u8
+            } else {
+                sprite.tile
+            };
+            let tile_row = (row % 8) as u8;
+
+            let pal = if sprite.flags & 0x10 != 0 {
+                self.obp1
+            } else {
+                self.obp0
+            };
+
+            for px in 0..8u8 {
+                let screen_x_i16 = sprite.x + px as i16;
+                if screen_x_i16 < 0 || screen_x_i16 >= SCREEN_W as i16 {
+                    continue;
+                }
+                let screen_x = screen_x_i16 as usize;
+
+                let src_x = if sprite.flags & 0x20 != 0 { 7 - px } else { px };
+
+                let id = self.decode_tile_pixel(tile_idx as usize * 16, src_x, tile_row);
+
+                if id == 0 {
+                    continue;
+                }
+
+                if (sprite.flags & 0x80 != 0) && bg_ids[screen_x] != 0 {
+                    continue;
+                }
+
+                let shade = (pal >> (id * 2)) & 3;
+                self.framebuffer[ly_i16 as usize * SCREEN_W + screen_x] = shade;
+            }
+        }
+    }
+
     fn render_scanline(&mut self) {
         let ly = self.ly as usize;
+        let mut bg_ids = [0u8; SCREEN_W];
 
         for x in 0..SCREEN_W {
             let bg_x = (x as u8).wrapping_add(self.scx);
@@ -128,10 +226,13 @@ impl Ppu {
             let tile_idx = self.vram[map_base + tile_row * 32 + tile_col];
 
             let id = self.tile_pixel(tile_idx, bg_x, bg_y);
+            bg_ids[x] = id;
             let shade = (self.bgp >> (id * 2)) & 3;
 
             self.framebuffer[ly * SCREEN_W + x] = shade;
         }
+
+        self.render_sprites(&bg_ids);
     }
 }
 

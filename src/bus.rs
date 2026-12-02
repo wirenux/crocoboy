@@ -9,7 +9,6 @@ pub struct Bus {
     pub cartridge: Cartridge,
     eram: [u8; 0x2000], // 0xA000..=0xBFFF (cartridge RAM)
     wram: [u8; 0x2000], // 0xC000..=0xDFFF
-    oam: [u8; 0xA0],    // 0xFE00..=0xFE9F
     io: [u8; 0x80],     // 0xFF00..=0xFF7F
     hram: [u8; 0x7F],   // 0xFF80..=0xFFFE
     ie: u8,             // 0xFFFF
@@ -31,7 +30,6 @@ impl Bus {
             cartridge,
             eram: [0; 0x2000],
             wram: [0; 0x2000],
-            oam: [0; 0xA0],
             io: [0; 0x80],
             hram: [0; 0x7F],
             ie: 0,
@@ -66,7 +64,7 @@ impl Bus {
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize],
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize],
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize],
-            0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize],
+            0xFE00..=0xFE9F => self.ppu.oam[(address - 0xFE00) as usize],
             0xFEA0..=0xFEFF => 0xFF, // unusable
             0xFF00 => self.joypad.read(),
             0xFF01 => self.sb,
@@ -79,7 +77,10 @@ impl Bus {
             0xFF43 => self.ppu.scx,
             0xFF44 => self.ppu.ly(),
             0xFF45 => self.ppu.lyc,
+            0xFF46 => self.io[0x46],
             0xFF47 => self.ppu.bgp,
+            0xFF48 => self.ppu.obp0,
+            0xFF49 => self.ppu.obp1,
             0xFF03..=0xFF7F => self.io[(address - 0xFF00) as usize],
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize],
             0xFFFF => self.ie,
@@ -99,7 +100,7 @@ impl Bus {
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize] = value,
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize] = value,
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize] = value,
-            0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize] = value,
+            0xFE00..=0xFE9F => self.ppu.oam[(address - 0xFE00) as usize] = value,
             0xFEA0..=0xFEFF => {} // unusable
             0xFF00 => self.joypad.write(value),
             0xFF01 => self.sb = value,
@@ -119,7 +120,17 @@ impl Bus {
             0xFF43 => self.ppu.scx = value,
             0xFF44 => {} // ly is read only
             0xFF45 => self.ppu.lyc = value,
+            0xFF46 => {
+                self.io[0x46] = value;
+                let src_base = (value as u16) << 8;
+                for i in 0..0xA0u16 {
+                    let byte = self.read(src_base + i);
+                    self.ppu.oam[i as usize] = byte;
+                }
+            }
             0xFF47 => self.ppu.bgp = value,
+            0xFF48 => self.ppu.obp0 = value,
+            0xFF49 => self.ppu.obp1 = value,
             0xFF03..=0xFF7F => self.io[(address - 0xFF00) as usize] = value,
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize] = value,
             0xFFFF => self.ie = value,
