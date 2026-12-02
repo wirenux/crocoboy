@@ -30,7 +30,7 @@
     - [x] background
     - [x] sprite
     - [x] window
-    - [ ] add STAT interrupts
+    - [ ] add STAT interrupts (problem find in zelda and mario land 1)
 - [x] joypad
 
 - [ ] add debug window
@@ -38,6 +38,14 @@
     - [x] add tileset
     - [x] add sprite in tilemap
     - [x] add viewport
+
+- [ ] get oam_bug.gb to run
+    - [ ] fix 01
+    - [ ] fix 02
+    - [ ] fix 04
+    - [ ] fix 05
+    - [ ] fix 07
+    - [ ] fix 08
 
 - [ ] add save state as file
 
@@ -48,5 +56,10 @@
 say that some of the opcode are from an old project so it was fast
 
 can use all dpad key at ounce
+
+pass `cpu_instrs.gb`
+pass `instr_timing.gb`
+
+have mbc1
 
 ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it
