@@ -24,6 +24,8 @@
 - [x] add test to bus and opcode
 - [x] pass instr_timing.gb
 
+- [x] CPU ! :YAY:
+
 # readme
 
 say that some of the opcode are from an old project so it was fast
