@@ -22,6 +22,7 @@
 - [x] add cycle to step()
 - [x] add Bus::tick
 - [x] add test to bus and opcode
+- [x] pass instr_timing.gb
 
 # readme
 
