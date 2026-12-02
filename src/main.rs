@@ -48,6 +48,38 @@ fn main() {
     let mut pixels = vec![0u32; SCREEN_W * SCREEN_H];
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
+        let mut dpad = 0u8;
+        if window.is_key_down(Key::Right) {
+            dpad |= 1 << 0;
+        }
+        if window.is_key_down(Key::Left) {
+            dpad |= 1 << 1;
+        }
+        if window.is_key_down(Key::Up) {
+            dpad |= 1 << 2;
+        }
+        if window.is_key_down(Key::Down) {
+            dpad |= 1 << 3;
+        }
+
+        let mut buttons = 0u8;
+        if window.is_key_down(Key::Z) {
+            buttons |= 1 << 0;
+        } // A
+        if window.is_key_down(Key::X) {
+            buttons |= 1 << 1;
+        } // B
+        if window.is_key_down(Key::Backspace) {
+            buttons |= 1 << 2;
+        } // Select
+        if window.is_key_down(Key::Enter) {
+            buttons |= 1 << 3;
+        } // Start
+
+        if bus.joypad.set_state(dpad, buttons) {
+            bus.request_interrupt(4);
+        }
+
         let mut elapsed = 0;
         while !bus.ppu.frame_ready && elapsed < 70_224 {
             let cycles = cpu.step(&mut bus);

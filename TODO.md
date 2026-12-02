@@ -26,6 +26,7 @@
 
 - [x] CPU ! :YAY:
 - [ ] PPU
+- [x] joypad
 
 
 

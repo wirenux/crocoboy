@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 
 use crate::cartridge::Cartridge;
+use crate::joypad::Joypad;
 use crate::ppu::Ppu;
 
 #[derive(Debug)]
@@ -15,6 +16,7 @@ pub struct Bus {
     sb: u8,
     sc: u8,
     pub ppu: Ppu,
+    pub joypad: Joypad,
     // MBC1
     rom_bank: u8,
     bank2: u8,
@@ -36,6 +38,7 @@ impl Bus {
             sb: 0x00,
             sc: 0x7E,
             ppu: Ppu::new(),
+            joypad: Joypad::new(),
             // MBC1
             rom_bank: 1,
             bank2: 0,
@@ -65,7 +68,7 @@ impl Bus {
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize],
             0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize],
             0xFEA0..=0xFEFF => 0xFF, // unusable
-            0xFF00 => 0xFF,
+            0xFF00 => self.joypad.read(),
             0xFF01 => self.sb,
             0xFF02 => self.sc,
             0xFF04 => (self.div_counter >> 8) as u8,
@@ -77,7 +80,7 @@ impl Bus {
             0xFF44 => self.ppu.ly(),
             0xFF45 => self.ppu.lyc,
             0xFF47 => self.ppu.bgp,
-            0xFF00..=0xFF7F => self.io[(address - 0xFF00) as usize],
+            0xFF03..=0xFF7F => self.io[(address - 0xFF00) as usize],
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize],
             0xFFFF => self.ie,
         }
@@ -98,6 +101,7 @@ impl Bus {
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize] = value,
             0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize] = value,
             0xFEA0..=0xFEFF => {} // unusable
+            0xFF00 => self.joypad.write(value),
             0xFF01 => self.sb = value,
             0xFF02 => {
                 self.sc = value;
@@ -116,7 +120,7 @@ impl Bus {
             0xFF44 => {} // ly is read only
             0xFF45 => self.ppu.lyc = value,
             0xFF47 => self.ppu.bgp = value,
-            0xFF00..=0xFF7F => self.io[(address - 0xFF00) as usize] = value,
+            0xFF03..=0xFF7F => self.io[(address - 0xFF00) as usize] = value,
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize] = value,
             0xFFFF => self.ie = value,
         }
@@ -132,6 +136,10 @@ impl Bus {
 
     pub fn clear_interrupt(&mut self, bit: u8) {
         self.io[0x0F] &= !(1 << bit);
+    }
+
+    pub fn request_interrupt(&mut self, bit: u8) {
+        self.io[0x0F] |= 1 << bit;
     }
 
     pub fn tick(&mut self, cycles: u32) {

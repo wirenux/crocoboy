@@ -1,0 +1,94 @@
+#[derive(Debug)]
+pub struct Joypad {
+    select: u8,
+    dpad: u8,
+    buttons: u8,
+}
+
+impl Joypad {
+    pub fn new() -> Self {
+        Self {
+            select: 0x30,
+            dpad: 0,
+            buttons: 0,
+        }
+    }
+
+    pub fn write(&mut self, value: u8) {
+        self.select = value & 0x30;
+    }
+
+    pub fn read(&self) -> u8 {
+        let mut nibble = 0x0F;
+        if self.select & 0x10 == 0 {
+            // dpad
+            nibble &= !self.dpad;
+        }
+        if self.select & 0x20 == 0 {
+            // button
+            nibble &= !self.buttons;
+        }
+        0xC0 | self.select | nibble
+    }
+
+    pub fn set_state(&mut self, dpad: u8, buttons: u8) -> bool {
+        let before = self.read() & 0x0F;
+        self.dpad = dpad;
+        self.buttons = buttons;
+        let after = self.read() & 0x0F;
+        (before & !after) != 0
+    }
+}
+
+impl Default for Joypad {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_pressed_reads_all_ones() {
+        let j = Joypad::new();
+        assert_eq!(j.read(), 0xFF);
+    }
+
+    #[test]
+    fn dpad_is_visible_only_when_selected() {
+        let mut j = Joypad::new();
+        j.set_state(0b0001, 0); // Right pressed
+
+        j.write(0x20); // bit 4 = 0: d-pad selected
+        assert_eq!(j.read() & 0x0F, 0b1110);
+
+        j.write(0x10); // bit 5 = 0: buttons selected
+        assert_eq!(j.read() & 0x0F, 0b1111);
+    }
+
+    #[test]
+    fn buttons_are_read_when_selected() {
+        let mut j = Joypad::new();
+        j.set_state(0, 0b1000); // Start pressed
+        j.write(0x10);
+        assert_eq!(j.read() & 0x0F, 0b0111);
+    }
+
+    #[test]
+    fn press_requests_an_interrupt_only_once() {
+        let mut j = Joypad::new();
+        j.write(0x20); // d-pad selected
+        assert!(j.set_state(0b0001, 0)); // new press
+        assert!(!j.set_state(0b0001, 0)); // still held
+        assert!(!j.set_state(0, 0)); // release
+    }
+
+    #[test]
+    fn unselected_group_does_not_interrupt() {
+        let mut j = Joypad::new();
+        j.write(0x20); // d-pad selected, buttons not
+        assert!(!j.set_state(0, 0b0001)); // A pressed
+    }
+}
