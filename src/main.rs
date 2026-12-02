@@ -4,7 +4,7 @@ use crocoboy::{
     bus::Bus,
     cartridge::Cartridge,
     cpu::Cpu,
-    ppu::{SCREEN_H, SCREEN_W},
+    ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W},
 };
 use minifb::{Key, Scale, Window, WindowOptions};
 
@@ -43,9 +43,24 @@ fn main() {
     )
     .expect("Can't open window");
 
+    let mut debug_window = Window::new(
+        "CrocoBoy - VRAM Viewer",
+        DEBUG_W,
+        DEBUG_H,
+        WindowOptions {
+            scale: Scale::X2,
+            ..WindowOptions::default()
+        },
+    )
+    .expect("Can't open window");
+
     window.set_target_fps(60);
 
     let mut pixels = vec![0u32; SCREEN_W * SCREEN_H];
+
+    let mut debug_pixels = vec![0u32; DEBUG_W * DEBUG_H];
+    let mut show_9c00 = false;
+    let mut m_was_down = false;
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let mut dpad = 0u8;
@@ -63,10 +78,10 @@ fn main() {
         }
 
         let mut buttons = 0u8;
-        if window.is_key_down(Key::Z) {
+        if window.is_key_down(Key::X) {
             buttons |= 1 << 0;
         } // A
-        if window.is_key_down(Key::X) {
+        if window.is_key_down(Key::Z) {
             buttons |= 1 << 1;
         } // B
         if window.is_key_down(Key::RightShift) {
@@ -87,6 +102,20 @@ fn main() {
             elapsed += cycles;
         }
         bus.ppu.frame_ready = false;
+
+        let m_down = debug_window.is_key_down(Key::M) || window.is_key_down(Key::M);
+        if m_down && !m_was_down {
+            show_9c00 = !show_9c00;
+        }
+        m_was_down = m_down;
+
+        if debug_window.is_open() {
+            bus.ppu
+                .render_vram_debug(&mut debug_pixels, &SHADES, show_9c00);
+            debug_window
+                .update_with_buffer(&debug_pixels, DEBUG_W, DEBUG_H)
+                .unwrap();
+        }
 
         for (dst, &shade) in pixels.iter_mut().zip(bus.ppu.framebuffer.iter()) {
             *dst = SHADES[shade as usize];

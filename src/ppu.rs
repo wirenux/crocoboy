@@ -1,6 +1,9 @@
 pub const SCREEN_W: usize = 160;
 pub const SCREEN_H: usize = 144;
 
+pub const DEBUG_W: usize = 384;
+pub const DEBUG_H: usize = 256;
+
 #[derive(Debug)]
 pub struct Ppu {
     pub lcdc: u8,
@@ -233,6 +236,45 @@ impl Ppu {
         }
 
         self.render_sprites(&bg_ids);
+    }
+
+    pub fn render_vram_debug(&self, buf: &mut [u32], shades: &[u32; 4], map_select_9c00: bool) {
+        buf.fill(shades[0]);
+        for tile_idx in 0..384usize {
+            let tx = (tile_idx % 16) * 8;
+            let ty = (tile_idx / 16) * 8;
+            let base = tile_idx * 16;
+
+            for y in 0..8u8 {
+                for x in 0..8u8 {
+                    let id = self.decode_tile_pixel(base, x, y);
+                    let shade = (self.bgp >> (id * 2)) & 3;
+                    buf[(ty + y as usize) * DEBUG_W + (tx + x as usize)] = shades[shade as usize];
+                }
+            }
+        }
+
+        let map_base: usize = if map_select_9c00 { 0x1C00 } else { 0x1800 };
+        for row in 0..32usize {
+            for col in 0..32usize {
+                let tile_idx = self.vram[map_base + row * 32 + col];
+                let base = if self.lcdc & 0x10 != 0 {
+                    tile_idx as usize * 16
+                } else {
+                    (0x1000 + (tile_idx as i8 as i32) * 16) as usize
+                };
+
+                for y in 0..8u8 {
+                    for x in 0..8u8 {
+                        let id = self.decode_tile_pixel(base, x, y);
+                        let shade = (self.bgp >> (id * 2)) & 3;
+                        let dst_x = 128 + col * 8 + x as usize;
+                        let dst_y = row * 8 + y as usize;
+                        buf[dst_y * DEBUG_W + dst_x] = shades[shade as usize];
+                    }
+                }
+            }
+        }
     }
 }
 
