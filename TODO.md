@@ -26,4 +26,4 @@
 
 say that some of the opcode are from an old project so it was fast
 
-ai usage: understanding some opcode (but no code)
+ai usage: understanding some opcode (but no code) & generating test code

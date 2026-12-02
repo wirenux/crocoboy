@@ -1,44 +1,58 @@
 use crate::{bus::Bus, cpu::Cpu};
 
+const CYCLE: [u8; 256] = [
+    //0 1  2  3  4  5  6  7   8  9  A  B  C  D  E  F
+    4, 12, 8, 8, 4, 4, 8, 4, 20, 8, 8, 8, 4, 4, 8, 4, // 0x00
+    4, 12, 8, 8, 4, 4, 8, 4, 8, 8, 8, 8, 4, 4, 8, 4, // 0x10
+    8, 12, 8, 8, 4, 4, 8, 4, 8, 8, 8, 8, 4, 4, 8, 4, // 0x20
+    8, 12, 8, 8, 12, 12, 12, 4, 8, 8, 8, 8, 4, 4, 8, 4, // 0x30
+    4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, // 0x40
+    4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, // 0x50
+    4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, // 0x60
+    8, 8, 8, 8, 8, 8, 4, 8, 4, 4, 4, 4, 4, 4, 8, 4, // 0x70
+    4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, // 0x80
+    4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, // 0x90
+    4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, // 0xA0
+    4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, // 0xB0
+    8, 12, 12, 16, 12, 16, 8, 16, 8, 16, 12, 0, 12, 24, 8, 16, // 0xC0
+    8, 12, 12, 0, 12, 16, 8, 16, 8, 16, 12, 0, 12, 0, 8, 16, // 0xD0
+    12, 12, 8, 0, 0, 16, 8, 16, 16, 4, 16, 0, 0, 0, 8, 16, // 0xE0
+    12, 12, 8, 4, 0, 16, 8, 16, 12, 8, 16, 4, 0, 0, 8, 16, // 0xF0
+];
+
 impl Cpu {
-    pub fn step(&mut self, bus: &mut Bus) {
+    pub fn step(&mut self, bus: &mut Bus) -> u32 {
+        let mut extra: u32 = 0;
+
         macro_rules! ld_r_r {
             ($dst:ident, $src:ident) => {{
                 self.$dst = self.$src;
-                // TODO: add cycle here too
             }};
         }
 
         macro_rules! ld_hl_r {
-            ($src:ident) => {{
-                bus.write(self.hl(), self.$src)
-                // TODO: add cycle here too
-            }};
+            ($src:ident) => {{ bus.write(self.hl(), self.$src) }};
         }
 
         macro_rules! ld_r_hl {
             ($dst:ident) => {{
                 self.$dst = bus.read(self.hl());
-                // TODO: add cycle here too
             }};
         }
 
         macro_rules! ld_r_d8 {
             ($dst:ident) => {{
                 self.$dst = self.fetch_bytes(bus);
-                // TODO: add cycle here too
             }};
         }
 
         macro_rules! ld_rr_d16 {
             (sp) => {{
                 self.sp = self.fetch_word(bus);
-                // TODO: add cycle here too
             }};
             ($setter:ident) => {{
                 let value = self.fetch_word(bus);
                 self.$setter(value);
-                // TODO: add cycle here too
             }};
         }
 
@@ -50,7 +64,6 @@ impl Cpu {
                 self.set_flag_n(false);
                 self.set_flag_h(v & 0x0F == 0x0F);
                 self.$reg = result;
-                // TODO: add cycle here too
             }};
         }
 
@@ -62,7 +75,6 @@ impl Cpu {
                 self.set_flag_n(true);
                 self.set_flag_h(v & 0x0F == 0x00);
                 self.$reg = result;
-                // TODO: add cycle here too
             }};
         }
 
@@ -70,7 +82,6 @@ impl Cpu {
             ($getter:ident, $setter:ident) => {{
                 let value = self.$getter().wrapping_add(1);
                 self.$setter(value);
-                // TODO: add cycle here too (8 cycles / 2 M-cycles)
             }};
         }
 
@@ -78,7 +89,6 @@ impl Cpu {
             ($getter:ident, $setter:ident) => {{
                 let value = self.$getter().wrapping_sub(1);
                 self.$setter(value);
-                // TODO: add cycle here too
             }};
         }
 
@@ -87,8 +97,8 @@ impl Cpu {
                 let off = $self.fetch_bytes(bus) as i8 as i16;
                 if $cond {
                     $self.pc = $self.pc.wrapping_add_signed(off);
+                    extra += 4;
                 }
-                // TODO: add cycle here too
             }};
         }
 
@@ -96,7 +106,6 @@ impl Cpu {
             ($addr:literal) => {{
                 self.push(bus, self.pc);
                 self.pc = $addr;
-                // TODO: add cycle here too
             }};
         }
 
@@ -104,7 +113,6 @@ impl Cpu {
             ($getter:ident) => {{
                 let value = self.$getter();
                 self.push(bus, value);
-                // TODO: add cycle here too (16 cycles / 4 M-cycles)
             }};
         }
 
@@ -112,7 +120,6 @@ impl Cpu {
             ($setter:ident) => {{
                 let value = self.pop(bus);
                 self.$setter(value);
-                // TODO: add cycle here too (12 cycles / 3 M-cycles)
             }};
         }
 
@@ -123,21 +130,18 @@ impl Cpu {
                 self.set_flag_n(false);
                 self.set_flag_h(false);
                 self.set_flag_c(false);
-                // TODO: add cycle here too (12 cycles / 3 M-cycles)
             }};
         }
 
         macro_rules! cp_r {
             ($src:ident) => {{
                 self.cp(self.$src);
-                // TODO: add cycle here too (12 cycles / 3 M-cycles)
             }};
         }
 
         macro_rules! and_r {
             ($src:ident) => {{
                 self.and(self.$src);
-                // TODO: add cycle here too (12 cycles / 3 M-cycles)
             }};
         }
 
@@ -147,9 +151,8 @@ impl Cpu {
                 if $cond {
                     $self.push(bus, $self.pc);
                     $self.pc = addr;
-                    // TODO: add cycle here too
+                    extra += 12;
                 }
-                // TODO: add cycle here too
             }};
         }
 
@@ -160,7 +163,6 @@ impl Cpu {
                 self.set_flag_n(false);
                 self.set_flag_h(false);
                 self.set_flag_c(false);
-                // TODO: add cycle here too (12 cycles / 3 M-cycles)
             }};
         }
 
@@ -169,27 +171,23 @@ impl Cpu {
                 let hl = self.hl();
                 bus.write(hl, self.a);
                 self.set_hl(hl.$op(1));
-                // TODO: add cycle here too (8 cycles / 2 M-cycles)
             }};
             (load, $op:ident) => {{
                 let hl = self.hl();
                 self.a = bus.read(hl);
                 self.set_hl(hl.$op(1));
-                // TODO: add cycle here too (8 cycles / 2 M-cycles)
             }};
         }
 
         macro_rules! add_r {
             ($src:ident) => {{
                 self.add(self.$src);
-                // TODO: add cycle here too (12 cycles / 3 M-cycles)
             }};
         }
 
         macro_rules! sub_r {
             ($src:ident) => {{
                 self.sub(self.$src);
-                // TODO: add cycle here too (12 cycles / 3 M-cycles)
             }};
         }
 
@@ -198,8 +196,8 @@ impl Cpu {
                 let addr = $self.fetch_word(bus);
                 if $cond {
                     $self.pc = addr;
+                    extra += 4
                 }
-                // TODO: add cycle here too (12 cycles / 3 M-cycles)
             }};
         }
 
@@ -207,7 +205,7 @@ impl Cpu {
             if bus.pending_interrupts() != 0 {
                 self.halted = false
             } else {
-                return;
+                return 4;
             }
         }
 
@@ -218,7 +216,7 @@ impl Cpu {
             bus.clear_interrupt(bit);
             self.push(bus, self.pc);
             self.pc = 0x0040 + 8 * bit as u16;
-            return;
+            return 20;
         }
 
         let opcode = self.fetch_bytes(bus);
@@ -523,6 +521,7 @@ impl Cpu {
             0xC0 => {
                 if !self.flag_z() {
                     self.pc = self.pop(bus);
+                    extra += 12;
                 }
             }
             0xC1 => pop_rr!(set_bc),
@@ -541,6 +540,7 @@ impl Cpu {
             0xC8 => {
                 if self.flag_z() {
                     self.pc = self.pop(bus);
+                    extra += 12;
                 }
             }
             0xC9 => {
@@ -549,7 +549,7 @@ impl Cpu {
             0xCA => jp_cc!(self, self.flag_z()),
             0xCB => {
                 let cb_opcode = self.fetch_bytes(bus);
-                self.step_cb(bus, cb_opcode);
+                extra += self.step_cb(bus, cb_opcode);
             }
             0xCC => call_cc!(self, self.flag_z()),
             0xCD => {
@@ -565,6 +565,7 @@ impl Cpu {
             0xD0 => {
                 if !self.flag_c() {
                     self.pc = self.pop(bus);
+                    extra += 12;
                 }
             }
             0xD1 => pop_rr!(set_de),
@@ -579,6 +580,7 @@ impl Cpu {
             0xD8 => {
                 if self.flag_c() {
                     self.pc = self.pop(bus);
+                    extra += 12;
                 }
             }
             0xD9 => {
@@ -662,9 +664,11 @@ impl Cpu {
             self.ime = true;
             self.ime_pending = false;
         }
+
+        CYCLE[opcode as usize] as u32 + extra
     }
 
-    pub fn step_cb(&mut self, bus: &mut Bus, op: u8) {
+    pub fn step_cb(&mut self, bus: &mut Bus, op: u8) -> u32 {
         let target = op & 0x07;
         let bit = (op >> 3) & 0x07;
         let value = self.read_r8(bus, target);
@@ -693,5 +697,289 @@ impl Cpu {
             0b11 => self.write_r8(bus, target, value | (1 << bit)),  // SET
             _ => unreachable!(),
         }
+
+        if op & 0x07 == 6 {
+            if op >> 6 == 0b01 { 12 } else { 16 }
+        } else {
+            8
+        }
+    }
+}
+
+// ALL TEST ARE AI MADE
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cartridge::Cartridge;
+
+    /// Builds a CPU and a bus with `program` placed at 0x0100 (the CPU's start address).
+    fn setup(program: &[u8]) -> (Cpu, Bus) {
+        let mut rom = vec![0; 0x8000];
+        rom[0x0100..0x0100 + program.len()].copy_from_slice(program);
+        let bus = Bus::new(Cartridge::new(rom).unwrap());
+        let cpu = Cpu::new();
+        (cpu, bus)
+    }
+
+    // ---------- interrupts and HALT ----------
+
+    #[test]
+    fn vblank_interrupt_dispatch() {
+        let (mut cpu, mut bus) = setup(&[]);
+
+        bus.write(0xFFFF, 0x01); // IE: VBlank allowed
+        bus.write(0xFF0F, 0x01); // IF: VBlank requested
+        cpu.ime = true;
+        let old_pc = cpu.pc;
+
+        let cycles = cpu.step(&mut bus);
+
+        assert_eq!(cycles, 20);
+        assert_eq!(cpu.pc, 0x0040);
+        assert!(!cpu.ime);
+        assert_eq!(bus.read(0xFF0F) & 0x01, 0); // IF bit cleared
+        assert_eq!(cpu.pop(&mut bus), old_pc); // return address on the stack
+    }
+
+    #[test]
+    fn interrupt_priority_lowest_bit_wins() {
+        let (mut cpu, mut bus) = setup(&[]);
+
+        bus.write(0xFFFF, 0x1F);
+        bus.write(0xFF0F, 0b0000_0110); // STAT (bit 1) and Timer (bit 2)
+        cpu.ime = true;
+
+        cpu.step(&mut bus);
+
+        assert_eq!(cpu.pc, 0x0048); // STAT wins
+        assert_eq!(bus.read(0xFF0F) & 0x1F, 0b0000_0100); // timer still pending
+    }
+
+    #[test]
+    fn halt_waits_for_interrupt() {
+        let (mut cpu, mut bus) = setup(&[0x76]); // HALT
+
+        assert_eq!(cpu.step(&mut bus), 4); // executes HALT
+        let pc_after_halt = cpu.pc;
+
+        assert_eq!(cpu.step(&mut bus), 4); // idle, nothing pending
+        assert_eq!(cpu.pc, pc_after_halt);
+        assert!(cpu.halted);
+
+        bus.write(0xFFFF, 0x01);
+        bus.write(0xFF0F, 0x01);
+        cpu.step(&mut bus); // wakes up (IME is off, so no dispatch)
+        assert!(!cpu.halted);
+    }
+
+    #[test]
+    fn ei_enables_ime_after_next_instruction() {
+        let (mut cpu, mut bus) = setup(&[0xFB, 0x00, 0x00]); // EI, NOP, NOP
+
+        cpu.step(&mut bus); // EI
+        assert!(!cpu.ime);
+
+        cpu.step(&mut bus); // NOP: IME turns on after it
+        assert!(cpu.ime);
+    }
+
+    #[test]
+    fn di_disables_ime() {
+        let (mut cpu, mut bus) = setup(&[0xF3]); // DI
+        cpu.ime = true;
+
+        cpu.step(&mut bus);
+
+        assert!(!cpu.ime);
+    }
+
+    // ---------- base cycle counts ----------
+
+    #[test]
+    fn cycle_counts_basic() {
+        let (mut cpu, mut bus) = setup(&[
+            0x00, // NOP: 4
+            0x3E, 0x01, // LD A, d8: 8
+            0xC5, // PUSH BC: 16
+            0xC1, // POP BC: 12
+            0xCD, 0x00, 0x02, // CALL a16: 24
+        ]);
+
+        assert_eq!(cpu.step(&mut bus), 4);
+        assert_eq!(cpu.step(&mut bus), 8);
+        assert_eq!(cpu.step(&mut bus), 16);
+        assert_eq!(cpu.step(&mut bus), 12);
+        assert_eq!(cpu.step(&mut bus), 24);
+        assert_eq!(cpu.pc, 0x0200);
+    }
+
+    #[test]
+    fn cycle_count_inc_hl_memory() {
+        let (mut cpu, mut bus) = setup(&[0x34]); // INC (HL): 12
+        cpu.set_hl(0xC000);
+
+        assert_eq!(cpu.step(&mut bus), 12);
+    }
+
+    // ---------- conditional branches ----------
+
+    #[test]
+    fn jr_unconditional_cycles() {
+        let (mut cpu, mut bus) = setup(&[0x18, 0x00]); // JR +0: 12
+
+        assert_eq!(cpu.step(&mut bus), 12);
+    }
+
+    #[test]
+    fn jr_nz_cycles() {
+        let (mut cpu, mut bus) = setup(&[0x20, 0x00]); // JR NZ, +0
+        cpu.set_flag_z(true);
+        assert_eq!(cpu.step(&mut bus), 8); // not taken
+
+        let (mut cpu, mut bus) = setup(&[0x20, 0x00]);
+        cpu.set_flag_z(false);
+        assert_eq!(cpu.step(&mut bus), 12); // taken
+    }
+
+    #[test]
+    fn jr_c_cycles() {
+        // 0x38 is JR C: catches the inverted condition bug
+        let (mut cpu, mut bus) = setup(&[0x38, 0x00]);
+        cpu.set_flag_c(true);
+        assert_eq!(cpu.step(&mut bus), 12); // taken
+
+        let (mut cpu, mut bus) = setup(&[0x38, 0x00]);
+        cpu.set_flag_c(false);
+        assert_eq!(cpu.step(&mut bus), 8); // not taken
+    }
+
+    #[test]
+    fn jr_moves_pc_by_signed_offset() {
+        let (mut cpu, mut bus) = setup(&[0x18, 0xFE]); // JR -2: jumps to itself
+
+        cpu.step(&mut bus);
+
+        assert_eq!(cpu.pc, 0x0100);
+    }
+
+    #[test]
+    fn jp_nz_cycles() {
+        let (mut cpu, mut bus) = setup(&[0xC2, 0x00, 0x02]); // JP NZ, 0x0200
+        cpu.set_flag_z(true);
+        assert_eq!(cpu.step(&mut bus), 12); // not taken
+        assert_eq!(cpu.pc, 0x0103); // operand still consumed
+
+        let (mut cpu, mut bus) = setup(&[0xC2, 0x00, 0x02]);
+        cpu.set_flag_z(false);
+        assert_eq!(cpu.step(&mut bus), 16); // taken
+        assert_eq!(cpu.pc, 0x0200);
+    }
+
+    #[test]
+    fn call_nz_cycles() {
+        let (mut cpu, mut bus) = setup(&[0xC4, 0x00, 0x02]); // CALL NZ, 0x0200
+        cpu.set_flag_z(true);
+        assert_eq!(cpu.step(&mut bus), 12); // not taken
+        assert_eq!(cpu.pc, 0x0103);
+        assert_eq!(cpu.sp, 0xFFFE); // nothing pushed
+
+        let (mut cpu, mut bus) = setup(&[0xC4, 0x00, 0x02]);
+        cpu.set_flag_z(false);
+        assert_eq!(cpu.step(&mut bus), 24); // taken
+        assert_eq!(cpu.pc, 0x0200);
+        assert_eq!(cpu.pop(&mut bus), 0x0103); // return address
+    }
+
+    #[test]
+    fn ret_nz_cycles() {
+        let (mut cpu, mut bus) = setup(&[0xC0]); // RET NZ
+        cpu.set_flag_z(true);
+        assert_eq!(cpu.step(&mut bus), 8); // not taken
+        assert_eq!(cpu.pc, 0x0101);
+
+        let (mut cpu, mut bus) = setup(&[0xC0]);
+        cpu.set_flag_z(false);
+        assert_eq!(cpu.step(&mut bus), 20); // taken
+    }
+
+    #[test]
+    fn call_then_ret_round_trip() {
+        let mut program = vec![0u8; 0x101];
+        program[0x000] = 0xCD; // CALL 0x0200 at 0x0100
+        program[0x001] = 0x00;
+        program[0x002] = 0x02;
+        program[0x100] = 0xC9; // RET at 0x0200
+        let (mut cpu, mut bus) = setup(&program);
+
+        assert_eq!(cpu.step(&mut bus), 24);
+        assert_eq!(cpu.pc, 0x0200);
+        assert_eq!(cpu.step(&mut bus), 16);
+        assert_eq!(cpu.pc, 0x0103);
+        assert_eq!(cpu.sp, 0xFFFE);
+    }
+
+    // ---------- CB-prefixed instructions ----------
+
+    #[test]
+    fn cb_register_cycles() {
+        let (mut cpu, mut bus) = setup(&[0xCB, 0x00]); // RLC B: 8
+
+        assert_eq!(cpu.step(&mut bus), 8);
+    }
+
+    #[test]
+    fn cb_hl_cycles() {
+        let (mut cpu, mut bus) = setup(&[0xCB, 0x06]); // RLC (HL): 16
+        cpu.set_hl(0xC000);
+        assert_eq!(cpu.step(&mut bus), 16);
+
+        let (mut cpu, mut bus) = setup(&[0xCB, 0x46]); // BIT 0, (HL): 12
+        cpu.set_hl(0xC000);
+        assert_eq!(cpu.step(&mut bus), 12);
+    }
+
+    #[test]
+    fn cb_bit_sets_flags_without_writing() {
+        let (mut cpu, mut bus) = setup(&[0xCB, 0x7C]); // BIT 7, H
+        cpu.h = 0x80;
+        cpu.set_flag_c(true);
+
+        cpu.step(&mut bus);
+
+        assert!(!cpu.flag_z()); // bit 7 is set
+        assert!(!cpu.flag_n());
+        assert!(cpu.flag_h());
+        assert!(cpu.flag_c()); // carry untouched
+        assert_eq!(cpu.h, 0x80); // register unchanged
+    }
+
+    // ---------- flag helpers ----------
+
+    #[test]
+    fn daa_after_addition() {
+        let (mut cpu, mut bus) = setup(&[0x27]); // DAA
+        cpu.a = 0x3C; // 0x15 + 0x27 in binary
+        cpu.set_flag_n(false);
+        cpu.set_flag_h(false);
+        cpu.set_flag_c(false);
+
+        cpu.step(&mut bus);
+
+        assert_eq!(cpu.a, 0x42);
+        assert!(!cpu.flag_c());
+    }
+
+    #[test]
+    fn sbc_uses_carry_in() {
+        let (mut cpu, mut bus) = setup(&[0xDE, 0xFF]); // SBC A, 0xFF
+        cpu.a = 0x00;
+        cpu.set_flag_c(true);
+
+        cpu.step(&mut bus);
+
+        assert_eq!(cpu.a, 0x00); // 0 - 0xFF - 1 wraps to 0
+        assert!(cpu.flag_z());
+        assert!(cpu.flag_c());
     }
 }
