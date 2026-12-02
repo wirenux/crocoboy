@@ -1,0 +1,253 @@
+pub const SCREEN_W: usize = 160;
+pub const SCREEN_H: usize = 144;
+
+#[derive(Debug)]
+pub struct Ppu {
+    pub lcdc: u8,
+    stat: u8,
+    pub scy: u8,
+    pub scx: u8,
+    ly: u8,
+    pub lyc: u8,
+    pub bgp: u8,
+    dots: u32,
+    pub vram: [u8; 0x2000],
+    pub framebuffer: Vec<u8>,
+    pub frame_ready: bool,
+}
+
+impl Ppu {
+    pub fn new() -> Self {
+        Self {
+            lcdc: 0x91, // value after boot ROM, lcd on
+            stat: 0,
+            scy: 0,
+            scx: 0,
+            ly: 0,
+            lyc: 0,
+            bgp: 0xFC,
+            dots: 0,
+            vram: [0; 0x2000],
+            framebuffer: vec![0; SCREEN_W * SCREEN_H],
+            frame_ready: false,
+        }
+    }
+
+    pub fn ly(&self) -> u8 {
+        self.ly
+    }
+
+    fn lcd_on(&self) -> bool {
+        self.lcdc & 0x80 != 0
+    }
+
+    pub fn mode(&self) -> u8 {
+        if !self.lcd_on() {
+            return 0;
+        }
+        if self.ly >= 144 {
+            1 // VBlank
+        } else if self.dots < 80 {
+            2 // OAM scan
+        } else if self.dots < 252 {
+            3 // drawing pixel
+        } else {
+            0 // HBlank
+        }
+    }
+
+    pub fn tick(&mut self, cycles: u32) -> u8 {
+        if !self.lcd_on() {
+            return 0;
+        }
+        let mut irq = 0;
+        for _ in 0..cycles {
+            self.dots += 1;
+            if self.dots == 252 && self.ly < 144 {
+                self.render_scanline();
+            }
+            if self.dots == 456 {
+                self.dots = 0;
+                self.ly = (self.ly + 1) % 154;
+                if self.ly == 144 {
+                    irq |= 1 << 0
+                }
+            }
+        }
+        irq
+    }
+
+    pub fn read_stat(&self) -> u8 {
+        let coincidence = (self.ly == self.lyc) as u8;
+        0x80 | (self.stat & 0x78) | (coincidence << 2) | self.mode()
+    }
+
+    pub fn write_stat(&mut self, value: u8) {
+        self.stat = value & 0x78 // bit 0-2 are read only
+    }
+
+    pub fn write_lcdc(&mut self, value: u8) {
+        let was_on = self.lcd_on();
+        self.lcdc = value;
+        if was_on && !self.lcd_on() {
+            self.ly = 0;
+            self.dots = 0;
+        }
+    }
+
+    fn tile_pixel(&self, tile_idx: u8, x: u8, y: u8) -> u8 {
+        let base: usize = if self.lcdc & 0x10 != 0 {
+            tile_idx as usize * 16
+        } else {
+            (0x1000 + (tile_idx as i8 as i32) * 16) as usize
+        };
+        let row = base + (y % 8) as usize * 2;
+        let lo = self.vram[row];
+        let hi = self.vram[row + 1];
+        let bit = 7 - (x % 8);
+        (((hi >> bit) & 1) << 1) | ((lo >> bit) & 1)
+    }
+
+    fn render_scanline(&mut self) {
+        let ly = self.ly as usize;
+
+        for x in 0..SCREEN_W {
+            let bg_x = (x as u8).wrapping_add(self.scx);
+            let bg_y = (ly as u8).wrapping_add(self.scy);
+
+            let map_base: usize = if self.lcdc & 0x08 != 0 {
+                0x1C00
+            } else {
+                0x1800
+            };
+
+            let tile_col = (bg_x / 8) as usize;
+            let tile_row = (bg_y / 8) as usize;
+
+            let tile_idx = self.vram[map_base + tile_row * 32 + tile_col];
+
+            let id = self.tile_pixel(tile_idx, bg_x, bg_y);
+            let shade = (self.bgp >> (id * 2)) & 3;
+
+            self.framebuffer[ly * SCREEN_W + x] = shade;
+        }
+    }
+}
+
+impl Default for Ppu {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ly_advances_every_456_dots() {
+        let mut ppu = Ppu::new();
+        ppu.tick(455);
+        assert_eq!(ppu.ly(), 0);
+        ppu.tick(1);
+        assert_eq!(ppu.ly(), 1);
+    }
+
+    #[test]
+    fn frame_is_70224_dots() {
+        let mut ppu = Ppu::new();
+        ppu.tick(70224);
+        assert_eq!(ppu.ly(), 0); // wrapped back to the first line
+    }
+
+    #[test]
+    fn vblank_interrupt_at_line_144() {
+        let mut ppu = Ppu::new();
+        let irq = ppu.tick(456 * 143);
+        assert_eq!(irq, 0);
+        assert_eq!(ppu.ly(), 143);
+        let irq = ppu.tick(456);
+        assert_eq!(ppu.ly(), 144);
+        assert_eq!(irq & 0x01, 1);
+    }
+
+    #[test]
+    fn modes_follow_the_line() {
+        let mut ppu = Ppu::new();
+        assert_eq!(ppu.mode(), 2); // dot 0
+        ppu.tick(80);
+        assert_eq!(ppu.mode(), 3);
+        ppu.tick(172);
+        assert_eq!(ppu.mode(), 0);
+        ppu.tick(456 - 252 + 456 * 143); // reach line 144
+        assert_eq!(ppu.mode(), 1);
+    }
+
+    #[test]
+    fn lcd_off_stops_and_resets() {
+        let mut ppu = Ppu::new();
+        ppu.tick(456 * 10);
+        ppu.write_lcdc(0x11); // bit 7 cleared
+        assert_eq!(ppu.ly(), 0);
+        ppu.tick(10_000);
+        assert_eq!(ppu.ly(), 0);
+    }
+
+    #[test]
+    fn stat_reports_coincidence() {
+        let mut ppu = Ppu::new();
+        ppu.lyc = 1;
+        assert_eq!(ppu.read_stat() & 0x04, 0);
+        ppu.tick(456);
+        assert_eq!(ppu.read_stat() & 0x04, 0x04);
+    }
+
+    #[test]
+    fn tile_pixel_decodes_a_row() {
+        let mut ppu = Ppu::new();
+        ppu.vram[0] = 0x3C;
+        ppu.vram[1] = 0x7E;
+        let row: Vec<u8> = (0..8).map(|x| ppu.tile_pixel(0, x, 0)).collect();
+        assert_eq!(row, vec![0, 2, 3, 3, 3, 3, 2, 0]);
+    }
+
+    #[test]
+    fn tile_pixel_uses_the_requested_row() {
+        let mut ppu = Ppu::new();
+        // row 1 of tile 0 is at bytes 2 and 3
+        ppu.vram[2] = 0xFF;
+        ppu.vram[3] = 0x00;
+        assert_eq!(ppu.tile_pixel(0, 0, 0), 0); // row 0 is empty
+        assert_eq!(ppu.tile_pixel(0, 0, 1), 1); // row 1: low bit set only
+    }
+
+    #[test]
+    fn tile_pixel_signed_addressing() {
+        let mut ppu = Ppu::new();
+        ppu.write_lcdc(0x81); // bit 4 clear: 0x8800 mode
+        ppu.vram[0x1000] = 0x80; // tile 0 lives at 0x9000
+        ppu.vram[0x0800] = 0x80; // tile 0x80 (= -128) lives at 0x8800
+        assert_eq!(ppu.tile_pixel(0, 0, 0), 1);
+        assert_eq!(ppu.tile_pixel(0x80, 0, 0), 1);
+        assert_eq!(ppu.tile_pixel(0x01, 0, 0), 0); // tile 1 (0x9010) is empty
+    }
+
+    #[test]
+    fn scx_shifts_the_background() {
+        let mut ppu = Ppu::new();
+        ppu.vram[0] = 0b1000_0000; // leftmost pixel of tile 0 is id 1
+        ppu.vram[1] = 0x00;
+        ppu.bgp = 0b1110_0100;
+
+        ppu.tick(252);
+        assert_eq!(ppu.framebuffer[0], 1); // scx = 0: visible at x = 0
+
+        let mut ppu2 = Ppu::new();
+        ppu2.vram[0] = 0b1000_0000;
+        ppu2.vram[1] = 0x00;
+        ppu2.bgp = 0b1110_0100;
+        ppu2.scx = 1;
+        ppu2.tick(252);
+        assert_eq!(ppu2.framebuffer[0], 0); // scx = 1: x = 0 now shows bg x = 1
+    }
+}

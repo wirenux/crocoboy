@@ -1,11 +1,11 @@
 use std::io::{self, Write};
 
 use crate::cartridge::Cartridge;
+use crate::ppu::Ppu;
 
 #[derive(Debug)]
 pub struct Bus {
     pub cartridge: Cartridge,
-    vram: [u8; 0x2000], // 0x8000..=0x9FFF
     eram: [u8; 0x2000], // 0xA000..=0xBFFF (cartridge RAM)
     wram: [u8; 0x2000], // 0xC000..=0xDFFF
     oam: [u8; 0xA0],    // 0xFE00..=0xFE9F
@@ -14,6 +14,7 @@ pub struct Bus {
     ie: u8,             // 0xFFFF
     sb: u8,
     sc: u8,
+    ppu: Ppu,
     // MBC1
     rom_bank: u8,
     bank2: u8,
@@ -26,7 +27,6 @@ impl Bus {
     pub fn new(cartridge: Cartridge) -> Self {
         Self {
             cartridge,
-            vram: [0; 0x2000],
             eram: [0; 0x2000],
             wram: [0; 0x2000],
             oam: [0; 0xA0],
@@ -35,6 +35,7 @@ impl Bus {
             ie: 0,
             sb: 0x00,
             sc: 0x7E,
+            ppu: Ppu::new(),
             // MBC1
             rom_bank: 1,
             bank2: 0,
@@ -58,7 +59,7 @@ impl Bus {
                 let bank = ((self.bank2 as usize) << 5) | self.rom_bank as usize;
                 self.rom_bytes(bank * 0x4000 + (address as usize - 0x4000))
             }
-            0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize],
+            0x8000..=0x9FFF => self.ppu.vram[(address - 0x8000) as usize],
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize],
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize],
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize],
@@ -68,6 +69,13 @@ impl Bus {
             0xFF02 => self.sc,
             0xFF04 => (self.div_counter >> 8) as u8,
             0xFF0F => self.io[0x0F] | 0xE0, // IF: upper 3 bits read as 1
+            0xFF40 => self.ppu.lcdc,
+            0xFF41 => self.ppu.read_stat(),
+            0xFF42 => self.ppu.scy,
+            0xFF43 => self.ppu.scx,
+            0xFF44 => self.ppu.ly(),
+            0xFF45 => self.ppu.lyc,
+            0xFF47 => self.ppu.bgp,
             0xFF00..=0xFF7F => self.io[(address - 0xFF00) as usize],
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize],
             0xFFFF => self.ie,
@@ -83,7 +91,7 @@ impl Bus {
             }
             0x4000..=0x5FFF => self.bank2 = value & 0x03,
             0x6000..=0x7FFF => self.mode = value & 0x01,
-            0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize] = value,
+            0x8000..=0x9FFF => self.ppu.vram[(address - 0x8000) as usize] = value,
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize] = value,
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize] = value,
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize] = value,
@@ -100,6 +108,13 @@ impl Bus {
             }
             0xFF04 => self.div_counter = 0,
             0xFF0F => self.io[0x0F] = value & 0x1F,
+            0xFF40 => self.ppu.write_lcdc(value),
+            0xFF41 => self.ppu.write_stat(value),
+            0xFF42 => self.ppu.scy = value,
+            0xFF43 => self.ppu.scx = value,
+            0xFF44 => {} // ly is read only
+            0xFF45 => self.ppu.lyc = value,
+            0xFF47 => self.ppu.bgp = value,
             0xFF00..=0xFF7F => self.io[(address - 0xFF00) as usize] = value,
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize] = value,
             0xFFFF => self.ie = value,
@@ -134,6 +149,7 @@ impl Bus {
                 }
             }
         }
+        self.io[0x0F] |= self.ppu.tick(cycles);
     }
 
     fn timer_signal(&self) -> bool {
@@ -201,5 +217,16 @@ mod tests {
         b.tick(16);
         assert_eq!(b.read(0xFF05), 0xAB);
         assert_eq!(b.read(0xFF0F) & 0x04, 0x04);
+    }
+
+    #[test]
+    fn vram_writes_reach_the_renderer() {
+        let mut b = bus();
+        b.write(0x8000, 0b1111_0000); // tile 0, row 0, low bits
+        b.write(0x8001, 0x00);
+        b.write(0xFF47, 0b1110_0100); // BGP: identity palette
+        b.tick(252); // renders line 0
+        assert_eq!(b.ppu.framebuffer[0], 1);
+        assert_eq!(b.ppu.framebuffer[4], 0);
     }
 }

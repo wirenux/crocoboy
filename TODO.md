@@ -25,6 +25,11 @@
 - [x] pass instr_timing.gb
 
 - [x] CPU ! :YAY:
+- [ ] PPU
+
+
+
+- [ ] add snake.gb to github release
 
 # readme
 
