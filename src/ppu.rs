@@ -323,6 +323,82 @@ impl Ppu {
                 }
             }
         }
+
+        const COLOR_BLUE: u32 = 0x003B82F6;
+        const COLOR_RED: u32 = 0x00EF4444;
+
+        self.draw_viewport_box(buf, COLOR_BLUE);
+        self.draw_sprite_boxes(buf, 128, 0, COLOR_RED);
+    }
+
+    fn plot_debug_pixel(buf: &mut [u32], x: isize, y: isize, color: u32) {
+        if x >= 0 && x < DEBUG_W as isize && y >= 0 && y < DEBUG_H as isize {
+            buf[y as usize * DEBUG_W + x as usize] = color;
+        }
+    }
+
+    fn draw_rect_outline(buf: &mut [u32], x0: isize, y0: isize, w: isize, h: isize, color: u32) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        let x1 = x0 + w - 1;
+        let y1 = y0 + h - 1;
+
+        for x in x0..=x1 {
+            Self::plot_debug_pixel(buf, x, y0, color);
+            Self::plot_debug_pixel(buf, x, y1, color);
+        }
+
+        for y in y0..=y1 {
+            Self::plot_debug_pixel(buf, x0, y, color);
+            Self::plot_debug_pixel(buf, x1, y, color);
+        }
+    }
+
+    fn draw_viewport_box(&self, buf: &mut [u32], color: u32) {
+        let map_x0 = 128isize;
+        let scx = self.scx;
+        let scy = self.scy;
+        let w = SCREEN_W as u8; // 160
+        let h = SCREEN_H as u8; // 144
+
+        let top_y = scy as isize;
+        let bot_y = scy.wrapping_add(h - 1) as isize;
+
+        for dx in 0..w {
+            let bx = scx.wrapping_add(dx) as isize;
+            let tx = map_x0 + bx;
+            Self::plot_debug_pixel(buf, tx, top_y, color);
+            Self::plot_debug_pixel(buf, tx, bot_y, color);
+        }
+
+        let left_x = map_x0 + (scx as isize);
+        let right_x = map_x0 + (scx.wrapping_add(w - 1) as isize);
+
+        for dy in 0..h {
+            let ty = scy.wrapping_add(dy) as isize;
+            Self::plot_debug_pixel(buf, left_x, ty, color);
+            Self::plot_debug_pixel(buf, right_x, ty, color);
+        }
+    }
+
+    fn draw_sprite_boxes(&self, buf: &mut [u32], offset_x: isize, offset_y: isize, color: u32) {
+        if self.lcdc & 0x02 == 0 {
+            return;
+        }
+        let height: isize = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
+        let scx = self.scx as isize;
+        let scy = self.scy as isize;
+
+        for chunk in self.oam.chunks_exact(4) {
+            let sy = chunk[0] as isize - 16;
+            let sx = chunk[1] as isize - 8;
+            if sx + 8 > 0 && sx < SCREEN_W as isize && sy + height > 0 && sy < SCREEN_H as isize {
+                let map_sx = ((sx + scx) & 0xFF) + offset_x;
+                let map_sy = ((sy + scy) & 0xFF) + offset_y;
+                Self::draw_rect_outline(buf, map_sx, map_sy, 8, height, color);
+            }
+        }
     }
 }
 

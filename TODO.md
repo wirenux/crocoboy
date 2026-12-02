@@ -19,6 +19,7 @@
     - [x] 11
 - [ ] add banking
     - [x] MBC1
+    - [ ] MBC3
 - [x] add cycle to step()
 - [x] add Bus::tick
 - [x] add test to bus and opcode
@@ -29,15 +30,14 @@
     - [x] background
     - [x] sprite
     - [x] window
+    - [ ] add STAT interrupts
 - [x] joypad
 
 - [ ] add debug window
     - [x] add tile map,
     - [x] add tileset
-    - [ ] add sprite in tilemap
-    - [ ] add window
-    - [ ] add viewport
-- [ ] try glichting with left+right in pokemon and zelda
+    - [x] add sprite in tilemap
+    - [x] add viewport
 
 - [ ] add save state as file
 

@@ -32,23 +32,23 @@ fn main() {
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
 
-    let mut window = Window::new(
-        "CrocoBoy",
-        SCREEN_W,
-        SCREEN_H,
-        WindowOptions {
-            scale: Scale::X4,
-            ..WindowOptions::default()
-        },
-    )
-    .expect("Can't open window");
-
     let mut debug_window = Window::new(
         "CrocoBoy - VRAM Viewer",
         DEBUG_W,
         DEBUG_H,
         WindowOptions {
             scale: Scale::X2,
+            ..WindowOptions::default()
+        },
+    )
+    .expect("Can't open window");
+
+    let mut window = Window::new(
+        "CrocoBoy",
+        SCREEN_W,
+        SCREEN_H,
+        WindowOptions {
+            scale: Scale::X4,
             ..WindowOptions::default()
         },
     )
@@ -110,6 +110,11 @@ fn main() {
         m_was_down = m_down;
 
         if debug_window.is_open() {
+            let map_name = if show_9c00 { "9C00" } else { "9800" };
+            debug_window.set_title(&format!(
+                "CrocoBoy - VRAM ({map_name}) SCX={} SCY={}",
+                bus.ppu.scx, bus.ppu.scy
+            ));
             bus.ppu
                 .render_vram_debug(&mut debug_pixels, &SHADES, show_9c00);
             debug_window
