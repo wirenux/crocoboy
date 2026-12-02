@@ -5,9 +5,9 @@
 - [x] add sb & sc to bus to get passed/failed message in the terminal
 - [x] add memory in bus.rs
 - [x] pass 01-special.gb
-- [ ] pass `cpu_instrs.gb`
+- [x] pass `cpu_instrs.gb`
     - [x] 01
-    - [ ] 02 -> need interupts + timer
+    - [x] 02 -> need interupts + timer
     - [x] 03
     - [x] 04
     - [x] 05
@@ -19,8 +19,9 @@
     - [x] 11
 - [ ] add banking
     - [x] MBC1
-- [ ] add cycle to step()
-- [ ] add Bus::tick
+- [x] add cycle to step()
+- [x] add Bus::tick
+- [x] add test to bus and opcode
 
 # readme
 

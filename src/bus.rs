@@ -19,6 +19,7 @@ pub struct Bus {
     bank2: u8,
     mode: u8,
     ram_enabled: bool,
+    div_counter: u16,
 }
 
 impl Bus {
@@ -39,6 +40,7 @@ impl Bus {
             bank2: 0,
             mode: 0,
             ram_enabled: false,
+            div_counter: 0,
         }
     }
 
@@ -64,6 +66,7 @@ impl Bus {
             0xFEA0..=0xFEFF => 0xFF, // unusable
             0xFF01 => self.sb,
             0xFF02 => self.sc,
+            0xFF04 => (self.div_counter >> 8) as u8,
             0xFF0F => self.io[0x0F] | 0xE0, // IF: upper 3 bits read as 1
             0xFF00..=0xFF7F => self.io[(address - 0xFF00) as usize],
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize],
@@ -95,6 +98,7 @@ impl Bus {
                     self.sc &= !0x80;
                 }
             }
+            0xFF04 => self.div_counter = 0,
             0xFF0F => self.io[0x0F] = value & 0x1F,
             0xFF00..=0xFF7F => self.io[(address - 0xFF00) as usize] = value,
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize] = value,
@@ -112,5 +116,90 @@ impl Bus {
 
     pub fn clear_interrupt(&mut self, bit: u8) {
         self.io[0x0F] &= !(1 << bit);
+    }
+
+    pub fn tick(&mut self, cycles: u32) {
+        for _ in 0..cycles {
+            let old = self.timer_signal();
+            self.div_counter = self.div_counter.wrapping_add(1);
+            let new = self.timer_signal();
+
+            if old && !new {
+                let tima = self.io[0x05];
+                if tima == 0xFF {
+                    self.io[0x05] = self.io[0x06];
+                    self.io[0x0F] |= 1 << 2;
+                } else {
+                    self.io[0x05] = tima + 1
+                }
+            }
+        }
+    }
+
+    fn timer_signal(&self) -> bool {
+        let tac = self.io[0x07];
+        let enabled = tac & 0x04 != 0;
+        let bit = match tac & 0x03 {
+            0 => 9,
+            1 => 3,
+            2 => 5,
+            _ => 7,
+        };
+        enabled && (self.div_counter >> bit) & 1 == 1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bus() -> Bus {
+        Bus::new(Cartridge::new(vec![0; 0x8000]).unwrap())
+    }
+
+    #[test]
+    fn div_increment_every_256_cycles() {
+        let mut b = bus();
+        b.tick(255);
+        assert_eq!(b.read(0xFF04), 0);
+        b.tick(1);
+        assert_eq!(b.read(0xFF04), 1);
+    }
+
+    #[test]
+    fn writing_div_reset_it() {
+        let mut b = bus();
+        b.tick(1000);
+        b.write(0xFF04, 0x99);
+        assert_eq!(b.read(0xFF04), 0);
+    }
+
+    #[test]
+    fn tima_ticks_at_16_cycle_rate() {
+        let mut b = bus();
+        b.write(0xFF07, 0b101); // enabled, 16-cycle period
+        b.tick(16);
+        assert_eq!(b.read(0xFF05), 1);
+        b.tick(16);
+        assert_eq!(b.read(0xFF05), 2);
+    }
+
+    #[test]
+    fn tima_disabled_does_not_tick() {
+        let mut b = bus();
+        b.write(0xFF07, 0b001); // disabled
+        b.tick(1000);
+        assert_eq!(b.read(0xFF05), 0);
+    }
+
+    #[test]
+    fn tima_overflow_reloads_and_requests_interrupt() {
+        let mut b = bus();
+        b.write(0xFF06, 0xAB);
+        b.write(0xFF05, 0xFF);
+        b.write(0xFF07, 0b101);
+        b.tick(16);
+        assert_eq!(b.read(0xFF05), 0xAB);
+        assert_eq!(b.read(0xFF0F) & 0x04, 0x04);
     }
 }

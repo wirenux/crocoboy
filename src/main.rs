@@ -25,6 +25,7 @@ fn main() {
     let mut cpu = Cpu::new();
 
     loop {
-        cpu.step(&mut bus);
+        let cycles = cpu.step(&mut bus);
+        bus.tick(cycles);
     }
 }
