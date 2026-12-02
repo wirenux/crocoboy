@@ -69,7 +69,7 @@ fn main() {
         if window.is_key_down(Key::X) {
             buttons |= 1 << 1;
         } // B
-        if window.is_key_down(Key::Backspace) {
+        if window.is_key_down(Key::RightShift) {
             buttons |= 1 << 2;
         } // Select
         if window.is_key_down(Key::Enter) {

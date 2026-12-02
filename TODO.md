@@ -26,9 +26,13 @@
 
 - [x] CPU ! :YAY:
 - [ ] PPU
+    - [x] background
+    - [ ] sprite
+    - [ ] window
 - [x] joypad
 
-
+- [ ] add debug window
+- [ ] try glichting with left+right in pokemon and zelda
 
 - [ ] add snake.gb to github release
 
@@ -36,4 +40,6 @@
 
 say that some of the opcode are from an old project so it was fast
 
-ai usage: understanding some opcode (but no code) & generating test code
+can use all dpad key at ounce
+
+ai usage: understanding some opcode (but no code) & generating test code & help understand the whole PPU
