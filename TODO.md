@@ -28,11 +28,18 @@
 - [ ] PPU
     - [x] background
     - [x] sprite
-    - [ ] window
+    - [x] window
 - [x] joypad
 
 - [ ] add debug window
+    - [x] add tile map,
+    - [x] add tileset
+    - [ ] add sprite in tilemap
+    - [ ] add window
+    - [ ] add viewport
 - [ ] try glichting with left+right in pokemon and zelda
+
+- [ ] add save state as file
 
 - [ ] add snake.gb to github release
 
@@ -42,4 +49,4 @@ say that some of the opcode are from an old project so it was fast
 
 can use all dpad key at ounce
 
-ai usage: understanding some opcode (but no code) & generating test code & help understand the whole PPU
+ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it

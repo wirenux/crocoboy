@@ -20,6 +20,9 @@ pub struct Ppu {
     pub oam: [u8; 0xA0],
     pub obp0: u8,
     pub obp1: u8,
+    pub wy: u8,
+    pub wx: u8,
+    win_line: u8,
 }
 
 struct Sprite {
@@ -47,6 +50,9 @@ impl Ppu {
             oam: [0; 0xA0],
             obp0: 0x00,
             obp1: 0x00,
+            wy: 0,
+            wx: 0,
+            win_line: 0,
         }
     }
 
@@ -86,6 +92,9 @@ impl Ppu {
             if self.dots == 456 {
                 self.dots = 0;
                 self.ly = (self.ly + 1) % 154;
+                if self.ly == 0 {
+                    self.win_line = 0;
+                }
                 if self.ly == 144 {
                     irq |= 1 << 0;
                     self.frame_ready = true;
@@ -110,6 +119,7 @@ impl Ppu {
         if was_on && !self.lcd_on() {
             self.ly = 0;
             self.dots = 0;
+            self.win_line = 0;
         }
     }
 
@@ -233,6 +243,44 @@ impl Ppu {
             let shade = (self.bgp >> (id * 2)) & 3;
 
             self.framebuffer[ly * SCREEN_W + x] = shade;
+        }
+
+        let win_enabled =
+            (self.lcdc & 0x20 != 0) && (self.ly as i16) >= (self.wy as i16) && self.wx < 167;
+
+        if win_enabled {
+            let win_start_x = self.wx as i16 - 7;
+            let map_base_win: usize = if self.lcdc & 0x40 != 0 {
+                0x1C00
+            } else {
+                0x1800
+            };
+            let mut drew_win_pixel = false;
+
+            for x in 0..SCREEN_W {
+                let x_i16 = x as i16;
+                if x_i16 < win_start_x {
+                    continue;
+                }
+
+                let win_x = (x_i16 - win_start_x) as u8;
+                let win_y = self.win_line;
+
+                let tile_col = (win_x / 8) as usize;
+                let tile_row = (win_y / 8) as usize;
+                let tile_idx = self.vram[map_base_win + tile_row * 32 + tile_col];
+
+                let id = self.tile_pixel(tile_idx, win_x, win_y);
+                bg_ids[x] = id;
+                let shade = (self.bgp >> (id * 2)) & 3;
+
+                self.framebuffer[ly * SCREEN_W + x] = shade;
+                drew_win_pixel = true;
+            }
+
+            if drew_win_pixel {
+                self.win_line = self.win_line.saturating_add(1);
+            }
         }
 
         self.render_sprites(&bg_ids);
