@@ -1,6 +1,14 @@
 use std::{env, fs, process};
 
-use crocoboy::{bus::Bus, cartridge::Cartridge, cpu::Cpu};
+use crocoboy::{
+    bus::Bus,
+    cartridge::Cartridge,
+    cpu::Cpu,
+    ppu::{SCREEN_H, SCREEN_W},
+};
+use minifb::{Key, Scale, Window, WindowOptions};
+
+const SHADES: [u32; 4] = [0xE0F8D0, 0x88C070, 0x346856, 0x081820];
 
 fn main() {
     let Some(path) = env::args().nth(1) else {
@@ -24,8 +32,35 @@ fn main() {
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
 
-    loop {
-        let cycles = cpu.step(&mut bus);
-        bus.tick(cycles);
+    let mut window = Window::new(
+        "CrocoBoy",
+        SCREEN_W,
+        SCREEN_H,
+        WindowOptions {
+            scale: Scale::X4,
+            ..WindowOptions::default()
+        },
+    )
+    .expect("Can't open window");
+
+    window.set_target_fps(60);
+
+    let mut pixels = vec![0u32; SCREEN_W * SCREEN_H];
+
+    while window.is_open() && !window.is_key_down(Key::Escape) {
+        let mut elapsed = 0;
+        while !bus.ppu.frame_ready && elapsed < 70_224 {
+            let cycles = cpu.step(&mut bus);
+            bus.tick(cycles);
+            elapsed += cycles;
+        }
+        bus.ppu.frame_ready = false;
+
+        for (dst, &shade) in pixels.iter_mut().zip(bus.ppu.framebuffer.iter()) {
+            *dst = SHADES[shade as usize];
+        }
+        window
+            .update_with_buffer(&pixels, SCREEN_W, SCREEN_H)
+            .unwrap()
     }
 }

@@ -14,7 +14,7 @@ pub struct Bus {
     ie: u8,             // 0xFFFF
     sb: u8,
     sc: u8,
-    ppu: Ppu,
+    pub ppu: Ppu,
     // MBC1
     rom_bank: u8,
     bank2: u8,
@@ -65,6 +65,7 @@ impl Bus {
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize],
             0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize],
             0xFEA0..=0xFEFF => 0xFF, // unusable
+            0xFF00 => 0xFF,
             0xFF01 => self.sb,
             0xFF02 => self.sc,
             0xFF04 => (self.div_counter >> 8) as u8,

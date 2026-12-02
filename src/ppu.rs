@@ -70,7 +70,8 @@ impl Ppu {
                 self.dots = 0;
                 self.ly = (self.ly + 1) % 154;
                 if self.ly == 144 {
-                    irq |= 1 << 0
+                    irq |= 1 << 0;
+                    self.frame_ready = true;
                 }
             }
         }
