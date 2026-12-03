@@ -42,6 +42,8 @@
     - [x] add ppu info
     - [ ] add cpu info
 
+- [ ] put title of rom in window title
+
 - [ ] get oam_bug.gb to run
     - [ ] fix 01
     - [ ] fix 02

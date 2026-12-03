@@ -390,6 +390,19 @@ impl Ppu {
         }
     }
 
+    fn plot_map_pixel(
+        buf: &mut [u32],
+        map_x0: isize,
+        map_y0: isize,
+        mx: isize,
+        my: isize,
+        color: u32,
+    ) {
+        let wx = mx.rem_euclid(256);
+        let wy = my.rem_euclid(256);
+        Self::plot_debug_pixel(buf, map_x0 + wx, map_y0 + wy, color);
+    }
+
     fn draw_sprite_boxes(&self, buf: &mut [u32], offset_x: isize, offset_y: isize, color: u32) {
         if self.lcdc & 0x02 == 0 {
             return;
@@ -402,9 +415,19 @@ impl Ppu {
             let sy = chunk[0] as isize - 16;
             let sx = chunk[1] as isize - 8;
             if sx + 8 > 0 && sx < SCREEN_W as isize && sy + height > 0 && sy < SCREEN_H as isize {
-                let map_sx = ((sx + scx) & 0xFF) + offset_x;
-                let map_sy = ((sy + scy) & 0xFF) + offset_y;
-                Self::draw_rect_outline(buf, map_sx, map_sy, 8, height, color);
+                let x0 = sx + scx;
+                let y0 = sy + scy;
+                let x1 = x0 + 8 - 1;
+                let y1 = y0 + height - 1;
+
+                for x in x0..=x1 {
+                    Self::plot_map_pixel(buf, offset_x, offset_y, x, y0, color);
+                    Self::plot_map_pixel(buf, offset_x, offset_y, x, y1, color);
+                }
+                for y in y0..=y1 {
+                    Self::plot_map_pixel(buf, offset_x, offset_y, x0, y, color);
+                    Self::plot_map_pixel(buf, offset_x, offset_y, x1, y, color);
+                }
             }
         }
     }

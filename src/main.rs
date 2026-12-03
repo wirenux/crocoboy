@@ -111,10 +111,7 @@ fn main() {
 
         if debug_window.is_open() {
             let map_name = if show_9c00 { "9C00" } else { "9800" };
-            debug_window.set_title(&format!(
-                "CrocoBoy - VRAM ({map_name}) SCX={} SCY={}",
-                bus.ppu.scx, bus.ppu.scy
-            ));
+            debug_window.set_title(&format!("CrocoBoy - DEBUG (VRAM - 0x{map_name})",));
             bus.ppu
                 .render_vram_debug(&mut debug_pixels, &SHADES, show_9c00);
             debug_window
