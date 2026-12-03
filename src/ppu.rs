@@ -326,6 +326,9 @@ impl Ppu {
 
         const COLOR_BLUE: u32 = 0x003B82F6;
         const COLOR_RED: u32 = 0x00EF4444;
+        const COLOR_SEPARATOR: u32 = 0x00F59E0B;
+
+        Self::draw_hline(buf, 0, 127, 64, COLOR_SEPARATOR);
 
         self.draw_viewport_box(buf, COLOR_BLUE);
         self.draw_sprite_boxes(buf, 128, 0, COLOR_RED);
@@ -398,6 +401,13 @@ impl Ppu {
                 let map_sy = ((sy + scy) & 0xFF) + offset_y;
                 Self::draw_rect_outline(buf, map_sx, map_sy, 8, height, color);
             }
+        }
+    }
+
+    fn draw_hline(buf: &mut [u32], x0: isize, x1: isize, y: isize, color: u32) {
+        let (start, end) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
+        for x in start..=end {
+            Self::plot_debug_pixel(buf, x, y, color);
         }
     }
 }
