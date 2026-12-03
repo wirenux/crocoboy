@@ -358,7 +358,7 @@ impl Ppu {
         Self::draw_hline(buf, 0, 127, 64, COLOR_SEPARATOR);
         Self::draw_hline(buf, 0, 127, 192, COLOR_SEPARATOR);
         Self::draw_ppu_text_info(self, buf, 0, 196);
-        Self::draw_cpu_text_info(self, buf, 0, 232, cpu);
+        Self::draw_cpu_text_info(buf, 0, 216, cpu);
 
         self.draw_viewport_box(buf, COLOR_BLUE);
         self.draw_sprite_boxes(buf, 128, 0, COLOR_RED);
@@ -538,16 +538,23 @@ impl Ppu {
         );
     }
 
-    fn draw_cpu_text_info(&self, buf: &mut [u32], x: usize, y: usize, cpu: &Cpu) {
-        Self::draw_text(buf, x, y, &format!("A:{}", cpu.a), 1, COLOR_BLACK);
-        Self::draw_text(buf, x, y + 8, &format!("B:{}", cpu.b), 1, COLOR_BLACK);
-        Self::draw_text(buf, x + 64, y, &format!("C:{}", cpu.c), 1, COLOR_BLACK);
-        Self::draw_text(buf, x + 64, y + 8, &format!("D:{}", cpu.d), 1, COLOR_BLACK);
-        Self::draw_text(buf, x, y + 8, &format!("E:{}", cpu.e), 1, COLOR_BLACK);
-        Self::draw_text(buf, x + 64, y, &format!("H:{}", cpu.h), 1, COLOR_BLACK);
-        Self::draw_text(buf, x + 64, y, &format!("L:{}", cpu.l), 1, COLOR_BLACK);
-        Self::draw_text(buf, x + 64, y, &format!("PC:{}", cpu.pc), 1, COLOR_BLACK);
-        Self::draw_text(buf, x + 64, y, &format!("SP:{}", cpu.sp), 1, COLOR_BLACK);
+    fn draw_cpu_text_info(buf: &mut [u32], x: usize, y: usize, cpu: &Cpu) {
+        let items = [
+            (x, y, format!("A:{:02X}", cpu.a)),
+            (x + 56, y, format!("F:{:02X}", cpu.f)), // if you have `f`
+            (x, y + 8, format!("B:{:02X}", cpu.b)),
+            (x + 56, y + 8, format!("C:{:02X}", cpu.c)),
+            (x, y + 16, format!("D:{:02X}", cpu.d)),
+            (x + 56, y + 16, format!("E:{:02X}", cpu.e)),
+            (x, y + 24, format!("H:{:02X}", cpu.h)),
+            (x + 56, y + 24, format!("L:{:02X}", cpu.l)),
+            (x, y + 32, format!("PC:{:04X}", cpu.pc)),
+            (x + 64, y + 32, format!("SP:{:04X}", cpu.sp)),
+        ];
+
+        for (tx, ty, label) in items {
+            Self::draw_text(buf, tx, ty, &label, 1, COLOR_BLACK);
+        }
     }
 }
 

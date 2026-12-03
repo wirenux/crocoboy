@@ -40,8 +40,9 @@
     - [x] add viewport
     - [x] add line b/w sprite tileset and other tileset
     - [x] add ppu info
-    - [ ] add cpu info
-        - [ ] rearrange it
+    - [x] add cpu info
+        - [x] rearrange it
+    - [ ] add step by step (or scanline by scanline)
 
 - [ ] put title of rom in window title
 
