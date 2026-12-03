@@ -1,8 +1,15 @@
+use font8x8::{BASIC_FONTS, UnicodeFonts};
+
 pub const SCREEN_W: usize = 160;
 pub const SCREEN_H: usize = 144;
 
 pub const DEBUG_W: usize = 384;
 pub const DEBUG_H: usize = 256;
+
+const COLOR_BLUE: u32 = 0x003B82F6;
+const COLOR_RED: u32 = 0x00EF4444;
+const COLOR_SEPARATOR: u32 = 0x00F59E0B;
+const COLOR_BLACK: u32 = 0x00000000;
 
 #[derive(Debug)]
 pub struct Ppu {
@@ -324,11 +331,9 @@ impl Ppu {
             }
         }
 
-        const COLOR_BLUE: u32 = 0x003B82F6;
-        const COLOR_RED: u32 = 0x00EF4444;
-        const COLOR_SEPARATOR: u32 = 0x00F59E0B;
-
         Self::draw_hline(buf, 0, 127, 64, COLOR_SEPARATOR);
+        Self::draw_hline(buf, 0, 127, 192, COLOR_SEPARATOR);
+        Self::draw_ppu_text_info(self, buf, 0, 196);
 
         self.draw_viewport_box(buf, COLOR_BLUE);
         self.draw_sprite_boxes(buf, 128, 0, COLOR_RED);
@@ -409,6 +414,49 @@ impl Ppu {
         for x in start..=end {
             Self::plot_debug_pixel(buf, x, y, color);
         }
+    }
+
+    fn draw_text(buf: &mut [u32], x: usize, y: usize, text: &str, scale: usize, color: u32) {
+        let scale = scale.max(1);
+        let mut cursor_x = x;
+
+        for ch in text.chars() {
+            if let Some(glyph) = BASIC_FONTS.get(ch) {
+                for (row, byte) in glyph.iter().enumerate() {
+                    for col in 0..8 {
+                        if (byte >> col) & 1 == 1 {
+                            let px = cursor_x + col * scale;
+                            let py = y + row * scale;
+                            for dy in 0..scale {
+                                for dx in 0..scale {
+                                    Self::plot_debug_pixel(
+                                        buf,
+                                        (px + dx) as isize,
+                                        (py + dy) as isize,
+                                        color,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            cursor_x += 8 * scale;
+        }
+    }
+
+    fn draw_ppu_text_info(&self, buf: &mut [u32], x: usize, y: usize) {
+        Self::draw_text(buf, x, y, &format!("SCX:{}", self.scx), 1, COLOR_BLACK);
+        Self::draw_text(buf, x, y + 8, &format!("SCY:{}", self.scy), 1, COLOR_BLACK);
+        Self::draw_text(buf, x + 64, y, &format!("WX:{}", self.wx), 1, COLOR_BLACK);
+        Self::draw_text(
+            buf,
+            x + 64,
+            y + 8,
+            &format!("WY:{}", self.wy),
+            1,
+            COLOR_BLACK,
+        );
     }
 }
 

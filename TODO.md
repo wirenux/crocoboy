@@ -38,7 +38,9 @@
     - [x] add tileset
     - [x] add sprite in tilemap
     - [x] add viewport
-    - [ ] add line b/w sprite tileset and other tileset
+    - [x] add line b/w sprite tileset and other tileset
+    - [x] add ppu info
+    - [ ] add cpu info
 
 - [ ] get oam_bug.gb to run
     - [ ] fix 01
