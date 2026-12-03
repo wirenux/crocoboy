@@ -1,3 +1,4 @@
+use crate::cpu::Cpu;
 use font8x8::{BASIC_FONTS, UnicodeFonts};
 
 pub const SCREEN_W: usize = 160;
@@ -310,7 +311,13 @@ impl Ppu {
         self.render_sprites(&bg_ids);
     }
 
-    pub fn render_vram_debug(&self, buf: &mut [u32], shades: &[u32; 4], map_select_9c00: bool) {
+    pub fn render_vram_debug(
+        &self,
+        buf: &mut [u32],
+        shades: &[u32; 4],
+        map_select_9c00: bool,
+        cpu: &Cpu,
+    ) {
         buf.fill(shades[0]);
         for tile_idx in 0..384usize {
             let tx = (tile_idx % 16) * 8;
@@ -351,6 +358,7 @@ impl Ppu {
         Self::draw_hline(buf, 0, 127, 64, COLOR_SEPARATOR);
         Self::draw_hline(buf, 0, 127, 192, COLOR_SEPARATOR);
         Self::draw_ppu_text_info(self, buf, 0, 196);
+        Self::draw_cpu_text_info(self, buf, 0, 232, cpu);
 
         self.draw_viewport_box(buf, COLOR_BLUE);
         self.draw_sprite_boxes(buf, 128, 0, COLOR_RED);
@@ -528,6 +536,18 @@ impl Ppu {
             1,
             COLOR_BLACK,
         );
+    }
+
+    fn draw_cpu_text_info(&self, buf: &mut [u32], x: usize, y: usize, cpu: &Cpu) {
+        Self::draw_text(buf, x, y, &format!("A:{}", cpu.a), 1, COLOR_BLACK);
+        Self::draw_text(buf, x, y + 8, &format!("B:{}", cpu.b), 1, COLOR_BLACK);
+        Self::draw_text(buf, x + 64, y, &format!("C:{}", cpu.c), 1, COLOR_BLACK);
+        Self::draw_text(buf, x + 64, y + 8, &format!("D:{}", cpu.d), 1, COLOR_BLACK);
+        Self::draw_text(buf, x, y + 8, &format!("E:{}", cpu.e), 1, COLOR_BLACK);
+        Self::draw_text(buf, x + 64, y, &format!("H:{}", cpu.h), 1, COLOR_BLACK);
+        Self::draw_text(buf, x + 64, y, &format!("L:{}", cpu.l), 1, COLOR_BLACK);
+        Self::draw_text(buf, x + 64, y, &format!("PC:{}", cpu.pc), 1, COLOR_BLACK);
+        Self::draw_text(buf, x + 64, y, &format!("SP:{}", cpu.sp), 1, COLOR_BLACK);
     }
 }
 

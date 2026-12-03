@@ -41,6 +41,7 @@
     - [x] add line b/w sprite tileset and other tileset
     - [x] add ppu info
     - [ ] add cpu info
+        - [ ] rearrange it
 
 - [ ] put title of rom in window title
 
