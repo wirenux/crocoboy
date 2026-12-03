@@ -10,6 +10,7 @@ const COLOR_BLUE: u32 = 0x003B82F6;
 const COLOR_RED: u32 = 0x00EF4444;
 const COLOR_SEPARATOR: u32 = 0x00F59E0B;
 const COLOR_BLACK: u32 = 0x00000000;
+const COLOR_GREEN: u32 = 0x0022C55E;
 
 #[derive(Debug)]
 pub struct Ppu {
@@ -30,6 +31,10 @@ pub struct Ppu {
     pub wy: u8,
     pub wx: u8,
     win_line: u8,
+    snap_scx: u8,
+    snap_scy: u8,
+    snap_wx: u8,
+    snap_wy: u8,
 }
 
 struct Sprite {
@@ -60,6 +65,10 @@ impl Ppu {
             wy: 0,
             wx: 0,
             win_line: 0,
+            snap_scx: 0,
+            snap_scy: 0,
+            snap_wx: 0,
+            snap_wy: 0,
         }
     }
 
@@ -227,6 +236,11 @@ impl Ppu {
     }
 
     fn render_scanline(&mut self) {
+        if self.ly == 0 {
+            self.snap_scx = self.scx;
+            self.snap_scy = self.scy;
+        }
+
         let ly = self.ly as usize;
         let mut bg_ids = [0u8; SCREEN_W];
 
@@ -256,6 +270,9 @@ impl Ppu {
             (self.lcdc & 0x20 != 0) && (self.ly as i16) >= (self.wy as i16) && self.wx < 167;
 
         if win_enabled {
+            self.snap_wx = self.snap_wx;
+            self.snap_wy = self.snap_wy;
+
             let win_start_x = self.wx as i16 - 7;
             let map_base_win: usize = if self.lcdc & 0x40 != 0 {
                 0x1C00
@@ -337,6 +354,7 @@ impl Ppu {
 
         self.draw_viewport_box(buf, COLOR_BLUE);
         self.draw_sprite_boxes(buf, 128, 0, COLOR_RED);
+        self.draw_window_box(buf, 128, 0, COLOR_GREEN, map_select_9c00);
     }
 
     fn plot_debug_pixel(buf: &mut [u32], x: isize, y: isize, color: u32) {
@@ -365,8 +383,8 @@ impl Ppu {
 
     fn draw_viewport_box(&self, buf: &mut [u32], color: u32) {
         let map_x0 = 128isize;
-        let scx = self.scx;
-        let scy = self.scy;
+        let scx = self.snap_scx;
+        let scy = self.snap_scy;
         let w = SCREEN_W as u8; // 160
         let h = SCREEN_H as u8; // 144
 
@@ -387,6 +405,36 @@ impl Ppu {
             let ty = scy.wrapping_add(dy) as isize;
             Self::plot_debug_pixel(buf, left_x, ty, color);
             Self::plot_debug_pixel(buf, right_x, ty, color);
+        }
+    }
+
+    fn draw_window_box(
+        &self,
+        buf: &mut [u32],
+        offset_x: isize,
+        offset_y: isize,
+        color: u32,
+        map_select_9c00: bool,
+    ) {
+        if self.lcdc & 0x20 == 0 || self.wx >= 167 || self.wy >= SCREEN_H as u8 {
+            return;
+        }
+
+        let raw_x0 = self.wx as isize - 7;
+        let x0 = raw_x0.max(0);
+        let y0 = self.wy as isize;
+        let w = (SCREEN_W as isize) - x0;
+        let h = (SCREEN_H as isize) - y0;
+
+        let draw_x = (offset_x + x0).max(offset_x);
+        let max_w = (offset_x + 256) - draw_x;
+        let clamped_w = w.min(max_w);
+
+        Self::draw_rect_outline(buf, draw_x, offset_y + y0, clamped_w, h, color);
+
+        let win_use_9c00 = self.lcdc & 0x40 != 0;
+        if win_use_9c00 != map_select_9c00 {
+            Self::draw_rect_outline(buf, offset_x, offset_y, 8, 8, COLOR_SEPARATOR);
         }
     }
 
