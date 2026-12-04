@@ -253,4 +253,13 @@ mod tests {
         assert_eq!(b.ppu.framebuffer[0], 1);
         assert_eq!(b.ppu.framebuffer[4], 0);
     }
+
+    #[test]
+    fn stat_irq_sets_if_bit_1() {
+        let mut b = bus();
+        b.write(0xFF45, 2); // LYC = 2
+        b.write(0xFF41, 0x40); // LYC interrupt enabled
+        b.tick(456 * 2);
+        assert_eq!(b.read(0xFF0F) & 0x02, 0x02);
+    }
 }

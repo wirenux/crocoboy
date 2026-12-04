@@ -36,6 +36,7 @@ pub struct Ppu {
     snap_scy: u8,
     snap_wx: u8,
     snap_wy: u8,
+    prev_stat_line: bool,
 }
 
 struct Sprite {
@@ -70,6 +71,7 @@ impl Ppu {
             snap_scy: 0,
             snap_wx: 0,
             snap_wy: 0,
+            prev_stat_line: false,
         }
     }
 
@@ -117,7 +119,14 @@ impl Ppu {
                     self.frame_ready = true;
                 }
             }
+
+            let line = self.stat_line();
+            if line && !self.prev_stat_line {
+                irq |= 1 << 1;
+            }
+            self.prev_stat_line = line;
         }
+
         irq
     }
 
@@ -137,6 +146,7 @@ impl Ppu {
             self.ly = 0;
             self.dots = 0;
             self.win_line = 0;
+            self.prev_stat_line = false;
         }
     }
 
@@ -271,8 +281,8 @@ impl Ppu {
             (self.lcdc & 0x20 != 0) && (self.ly as i16) >= (self.wy as i16) && self.wx < 167;
 
         if win_enabled {
-            self.snap_wx = self.snap_wx;
-            self.snap_wy = self.snap_wy;
+            self.snap_wx = self.wx;
+            self.snap_wy = self.wy;
 
             let win_start_x = self.wx as i16 - 7;
             let map_base_win: usize = if self.lcdc & 0x40 != 0 {
@@ -556,6 +566,16 @@ impl Ppu {
             Self::draw_text(buf, tx, ty, &label, 1, COLOR_BLACK);
         }
     }
+
+    fn stat_line(&self) -> bool {
+        let mode = self.mode();
+        let coincidence = self.ly == self.lyc;
+
+        (self.stat & 0x40 != 0 && coincidence) // LYC = LY
+            || (self.stat & 0x20 != 0 && mode == 2) // OAM Scan
+            || (self.stat & 0x10 != 0 && mode == 1) // VBlank
+            || (self.stat & 0x08 != 0 && mode == 0) // HBlank
+    }
 }
 
 impl Default for Ppu {
@@ -673,5 +693,84 @@ mod tests {
         ppu2.scx = 1;
         ppu2.tick(252);
         assert_eq!(ppu2.framebuffer[0], 0); // scx = 1: x = 0 now shows bg x = 1
+    }
+
+    fn count_stat_irqs(ppu: &mut Ppu, dots: u32) -> u32 {
+        let mut n = 0;
+        for _ in 0..dots {
+            if ppu.tick(1) & 0x02 != 0 {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn stat_mode0_fires_at_hblank() {
+        let mut ppu = Ppu::new();
+        ppu.write_stat(0x08);
+        assert_eq!(ppu.tick(251) & 0x02, 0);
+        assert_eq!(ppu.tick(1) & 0x02, 0x02); // dot 252: mode 0
+    }
+
+    #[test]
+    fn stat_mode2_fires_at_line_start() {
+        let mut ppu = Ppu::new();
+        ppu.tick(100); // line 0, past OAM scan
+        ppu.write_stat(0x20);
+        assert_eq!(ppu.tick(355) & 0x02, 0);
+        assert_eq!(ppu.tick(1) & 0x02, 0x02); // wraps to line 1: mode 2
+    }
+
+    #[test]
+    fn stat_mode1_fires_once_at_vblank() {
+        let mut ppu = Ppu::new();
+        ppu.write_stat(0x10);
+        assert_eq!(count_stat_irqs(&mut ppu, 456 * 144 - 1), 0);
+        assert_eq!(count_stat_irqs(&mut ppu, 1), 1); // line 144 begins
+        assert_eq!(count_stat_irqs(&mut ppu, 456 * 10 - 1), 0); // no per-line irqs
+    }
+
+    #[test]
+    fn stat_lyc_fires_once_on_match() {
+        let mut ppu = Ppu::new();
+        ppu.lyc = 5;
+        ppu.write_stat(0x40);
+        assert_eq!(count_stat_irqs(&mut ppu, 456 * 5 - 1), 0);
+        assert_eq!(count_stat_irqs(&mut ppu, 1), 1);
+        assert_eq!(count_stat_irqs(&mut ppu, 455), 0);
+    }
+
+    #[test]
+    fn stat_lyc_needs_its_enable_bit() {
+        let mut ppu = Ppu::new();
+        ppu.lyc = 1;
+        ppu.write_stat(0x00);
+        assert_eq!(ppu.tick(456) & 0x02, 0);
+        assert_eq!(ppu.read_stat() & 0x04, 0x04); // coincidence flag still reads
+    }
+
+    #[test]
+    fn stat_blocking_mode0_and_mode1() {
+        let mut ppu = Ppu::new();
+        ppu.write_stat(0x18); // HBlank + VBlank
+        // 144 HBlanks; the VBlank start doesn't make a new edge
+        assert_eq!(count_stat_irqs(&mut ppu, 70224), 144);
+    }
+
+    #[test]
+    fn stat_edge_still_works_after_lcd_toggle() {
+        let mut ppu = Ppu::new();
+        ppu.write_stat(0x08);
+        assert_eq!(count_stat_irqs(&mut ppu, 252), 1);
+        ppu.write_lcdc(0x11); // LCD off
+        ppu.write_lcdc(0x91); // LCD on
+        assert_eq!(count_stat_irqs(&mut ppu, 252), 1);
+    }
+
+    #[test]
+    fn stat_no_irq_when_nothing_enabled() {
+        let mut ppu = Ppu::new(); // ly == lyc == 0 at start
+        assert_eq!(count_stat_irqs(&mut ppu, 70224), 0);
     }
 }

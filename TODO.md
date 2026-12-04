@@ -30,7 +30,8 @@
     - [x] background
     - [x] sprite
     - [x] window
-    - [ ] add STAT interrupts (problem find in zelda and mario land 1)
+    - [x] add STAT interrupts (problem find in zelda and mario land 1)
+    - [ ] pass oam_bug
 - [x] joypad
 
 - [ ] add debug window
@@ -42,7 +43,7 @@
     - [x] add ppu info
     - [x] add cpu info
         - [x] rearrange it
-    - [ ] add step by step (or scanline by scanline)
+    - [ ] add step by step (? or scanline by scanline)
 
 - [ ] put title of rom in window title
 
@@ -56,7 +57,7 @@
 
 - [ ] add save state as file
 
-- [ ] add snake.gb to github release
+- [?] add snake.gb to github release
 
 # readme
 
