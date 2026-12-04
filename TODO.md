@@ -48,7 +48,7 @@
 - [ ] put title of rom in window title
 
 - [ ] get oam_bug.gb to run
-    - [ ] fix 01
+    - [x] fix 01
     - [ ] fix 02
     - [ ] fix 04
     - [ ] fix 05
@@ -56,6 +56,8 @@
     - [ ] fix 08
 
 - [ ] add save state as file
+
+- [ ] (LAST) remove data from link cable to text
 
 - [?] add snake.gb to github release
 
@@ -71,3 +73,5 @@ pass `instr_timing.gb`
 have mbc1
 
 ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it
+
+fun fact: used link cxable to get cpu test result because i didn't have a screen at the moment

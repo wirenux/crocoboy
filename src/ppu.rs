@@ -37,6 +37,7 @@ pub struct Ppu {
     snap_wx: u8,
     snap_wy: u8,
     prev_stat_line: bool,
+    first_line_after_enable: bool,
 }
 
 struct Sprite {
@@ -72,6 +73,7 @@ impl Ppu {
             snap_wx: 0,
             snap_wy: 0,
             prev_stat_line: false,
+            first_line_after_enable: false,
         }
     }
 
@@ -89,6 +91,14 @@ impl Ppu {
         }
         if self.ly >= 144 {
             1 // VBlank
+        } else if self.first_line_after_enable && self.ly == 0 {
+            if self.dots < 76 {
+                0
+            } else if self.dots < 248 {
+                3 // drawing pixel
+            } else {
+                0 // HBlank
+            }
         } else if self.dots < 80 {
             2 // OAM scan
         } else if self.dots < 252 {
@@ -105,11 +115,18 @@ impl Ppu {
         let mut irq = 0;
         for _ in 0..cycles {
             self.dots += 1;
-            if self.dots == 252 && self.ly < 144 {
+            let (render_dot, line_dots) = if self.first_line_after_enable && self.ly == 0 {
+                (248, 452)
+            } else {
+                (252, 456)
+            };
+
+            if self.dots == render_dot && self.ly < 144 {
                 self.render_scanline();
             }
-            if self.dots == 456 {
+            if self.dots == line_dots {
                 self.dots = 0;
+                self.first_line_after_enable = false;
                 self.ly = (self.ly + 1) % 154;
                 if self.ly == 0 {
                     self.win_line = 0;
@@ -147,6 +164,14 @@ impl Ppu {
             self.dots = 0;
             self.win_line = 0;
             self.prev_stat_line = false;
+            self.first_line_after_enable = false;
+            self.framebuffer.fill(0);
+        } else if !was_on && self.lcd_on() {
+            self.ly = 0;
+            self.dots = 0;
+            self.win_line = 0;
+            self.prev_stat_line = false;
+            self.first_line_after_enable = true;
         }
     }
 
@@ -250,6 +275,8 @@ impl Ppu {
         if self.ly == 0 {
             self.snap_scx = self.scx;
             self.snap_scy = self.scy;
+            self.snap_wx = self.wx;
+            self.snap_wy = self.wy;
         }
 
         let ly = self.ly as usize;
@@ -281,9 +308,6 @@ impl Ppu {
             (self.lcdc & 0x20 != 0) && (self.ly as i16) >= (self.wy as i16) && self.wx < 167;
 
         if win_enabled {
-            self.snap_wx = self.wx;
-            self.snap_wy = self.wy;
-
             let win_start_x = self.wx as i16 - 7;
             let map_base_win: usize = if self.lcdc & 0x40 != 0 {
                 0x1C00
@@ -434,13 +458,13 @@ impl Ppu {
         color: u32,
         map_select_9c00: bool,
     ) {
-        if self.lcdc & 0x20 == 0 || self.wx >= 167 || self.wy >= SCREEN_H as u8 {
+        if self.lcdc & 0x20 == 0 || self.snap_wy >= 167 || self.snap_wy >= SCREEN_H as u8 {
             return;
         }
 
-        let raw_x0 = self.wx as isize - 7;
+        let raw_x0 = self.snap_wx as isize - 7;
         let x0 = raw_x0.max(0);
-        let y0 = self.wy as isize;
+        let y0 = self.snap_wy as isize;
         let w = (SCREEN_W as isize) - x0;
         let h = (SCREEN_H as isize) - y0;
 
@@ -474,8 +498,8 @@ impl Ppu {
             return;
         }
         let height: isize = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
-        let scx = self.scx as isize;
-        let scy = self.scy as isize;
+        let scx = self.snap_scx as isize;
+        let scy = self.snap_scy as isize;
 
         for chunk in self.oam.chunks_exact(4) {
             let sy = chunk[0] as isize - 16;
