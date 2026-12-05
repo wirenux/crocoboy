@@ -600,6 +600,58 @@ impl Ppu {
             || (self.stat & 0x10 != 0 && mode == 1) // VBlank
             || (self.stat & 0x08 != 0 && mode == 0) // HBlank
     }
+
+    pub fn on_oam_inc_dec(&mut self, addr: u16) {
+        if !self.lcd_on() || self.mode() != 2 || !(0xFE00..=0xFEFF).contains(&addr) {
+            return;
+        }
+
+        let row = ((self.dots / 4) as usize).min(19);
+        let row_offset = row * 8;
+        if row_offset + 8 > self.oam.len() {
+            return;
+        }
+
+        if row == 0 {
+            let mut copy = [0u8; 8];
+            copy.copy_from_slice(&self.oam[0..8]);
+            for i in 0..8 {
+                self.oam[i] = copy[i % 4];
+            }
+        } else {
+            let prev_offset = (row - 1) * 8;
+            self.oam[row_offset] = self.oam[prev_offset];
+            self.oam[row_offset + 1] = self.oam[prev_offset + 1];
+        }
+    }
+
+    pub fn on_oam_access(&mut self, addr: u16, is_write: bool) {
+        if !self.lcd_on() || self.mode() != 2 || !(0xFE00..=0xFEFF).contains(&addr) {
+            return;
+        }
+
+        let row = ((self.dots / 4) as usize).min(19);
+        let row_offset = row * 8;
+        if row_offset + 8 > self.oam.len() {
+            return;
+        }
+
+        if row == 0 {
+            let mut copy = [0u8; 8];
+            copy.copy_from_slice(&self.oam[0..8]);
+            for i in 0..8 {
+                self.oam[i] = copy[i % 4];
+            }
+        } else {
+            let prev_offset = (row - 1) * 8;
+            self.oam[row_offset] = self.oam[prev_offset];
+            self.oam[row_offset + 1] = self.oam[prev_offset + 1];
+            if is_write {
+                self.oam[row_offset + 2] = self.oam[prev_offset + 2];
+                self.oam[row_offset + 3] = self.oam[prev_offset + 3];
+            }
+        }
+    }
 }
 
 impl Default for Ppu {

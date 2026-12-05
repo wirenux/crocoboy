@@ -80,15 +80,21 @@ impl Cpu {
 
         macro_rules! inc_rr {
             ($getter:ident, $setter:ident) => {{
-                let value = self.$getter().wrapping_add(1);
+                let old = self.$getter();
+                let value = old.wrapping_add(1);
                 self.$setter(value);
+                bus.notify_oam_inc_dec(old);
+                bus.notify_oam_inc_dec(value);
             }};
         }
 
         macro_rules! dec_rr {
             ($getter:ident, $setter:ident) => {{
-                let value = self.$getter().wrapping_sub(1);
+                let old = self.$getter();
+                let value = old.wrapping_sub(1);
                 self.$setter(value);
+                bus.notify_oam_inc_dec(old);
+                bus.notify_oam_inc_dec(value);
             }};
         }
 
@@ -170,12 +176,18 @@ impl Cpu {
             (store, $op:ident) => {{
                 let hl = self.hl();
                 bus.write(hl, self.a);
+                let next = hl.$op(1);
                 self.set_hl(hl.$op(1));
+                bus.notify_oam_inc_dec(hl);
+                bus.notify_oam_inc_dec(next);
             }};
             (load, $op:ident) => {{
                 let hl = self.hl();
                 self.a = bus.read(hl);
+                let next = hl.$op(1);
                 self.set_hl(hl.$op(1));
+                bus.notify_oam_inc_dec(hl);
+                bus.notify_oam_inc_dec(next);
             }};
         }
 
@@ -331,7 +343,13 @@ impl Cpu {
             0x30 => jr_cc!(self, !self.flag_c()),
             0x31 => ld_rr_d16!(sp),
             0x32 => ld_hl_inc_dec!(store, wrapping_sub),
-            0x33 => self.sp = self.sp.wrapping_add(1),
+            0x33 => {
+                let old = self.sp;
+                let value = old.wrapping_add(1);
+                self.sp = value;
+                bus.notify_oam_inc_dec(old);
+                bus.notify_oam_inc_dec(value);
+            }
             0x34 => {
                 let v = bus.read(self.hl());
                 let r = self.inc8(v);
@@ -354,7 +372,13 @@ impl Cpu {
             0x38 => jr_cc!(self, self.flag_c()),
             0x39 => self.add_hl(self.sp),
             0x3A => ld_hl_inc_dec!(load, wrapping_sub),
-            0x3B => self.sp = self.sp.wrapping_sub(1),
+            0x3B => {
+                let old = self.sp;
+                let value = old.wrapping_sub(1);
+                self.sp = value;
+                bus.notify_oam_inc_dec(old);
+                bus.notify_oam_inc_dec(value);
+            }
             0x3C => inc_r!(a),
             0x3D => dec_r!(a),
             0x3E => ld_r_d8!(a),

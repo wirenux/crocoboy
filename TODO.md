@@ -49,9 +49,11 @@
 
 - [ ] get oam_bug.gb to run
     - [x] fix 01
-    - [ ] fix 02
+    - [x] fix 02
+    - [ ] fix 03
     - [ ] fix 04
     - [ ] fix 05
+    - [ ] fix 06
     - [ ] fix 07
     - [ ] fix 08
 

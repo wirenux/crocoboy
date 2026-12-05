@@ -138,17 +138,36 @@ impl Cpu {
     }
 
     pub fn push(&mut self, bus: &mut Bus, val: u16) {
+        let sp_hi_addr = self.sp;
         self.sp = self.sp.wrapping_sub(1);
+        bus.notify_oam_inc_dec(sp_hi_addr);
+        bus.notify_oam_inc_dec(self.sp);
+        bus.notify_oam_access(sp_hi_addr, true);
+        bus.notify_oam_access(self.sp, true);
         bus.write(self.sp, (val >> 8) as u8);
+
+        let sp_lo_addr = self.sp;
         self.sp = self.sp.wrapping_sub(1);
+        bus.notify_oam_inc_dec(sp_lo_addr);
+        bus.notify_oam_inc_dec(self.sp);
+        bus.notify_oam_access(sp_lo_addr, true);
+        bus.notify_oam_access(self.sp, true);
         bus.write(self.sp, val as u8);
     }
 
     pub fn pop(&mut self, bus: &mut Bus) -> u16 {
-        let lo = bus.read(self.sp) as u16;
+        let addr_lo = self.sp;
+        bus.notify_oam_access(addr_lo, false);
+        let lo = bus.read(addr_lo) as u16;
         self.sp = self.sp.wrapping_add(1);
-        let hi = bus.read(self.sp) as u16;
+        bus.notify_oam_inc_dec(self.sp);
+
+        let addr_hi = self.sp;
+        bus.notify_oam_access(addr_hi, false);
+        let hi = bus.read(addr_hi) as u16;
         self.sp = self.sp.wrapping_add(1);
+        bus.notify_oam_inc_dec(self.sp);
+
         (hi << 8) | lo
     }
 

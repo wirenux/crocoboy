@@ -187,6 +187,14 @@ impl Bus {
         };
         enabled && (self.div_counter >> bit) & 1 == 1
     }
+
+    pub fn notify_oam_inc_dec(&mut self, addr: u16) {
+        self.ppu.on_oam_inc_dec(addr);
+    }
+
+    pub fn notify_oam_access(&mut self, addr: u16, is_write: bool) {
+        self.ppu.on_oam_access(addr, is_write);
+    }
 }
 
 #[cfg(test)]
