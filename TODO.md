@@ -77,3 +77,5 @@ have mbc1
 ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it
 
 fun fact: used link cxable to get cpu test result because i didn't have a screen at the moment
+
+/!\ on wayland you might need to do `env WAYLAND_DISPLAY= crocoboy <roms.gb>`
