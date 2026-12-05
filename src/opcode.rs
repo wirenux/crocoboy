@@ -84,7 +84,6 @@ impl Cpu {
                 let value = old.wrapping_add(1);
                 self.$setter(value);
                 bus.notify_oam_inc_dec(old);
-                bus.notify_oam_inc_dec(value);
             }};
         }
 
@@ -94,7 +93,6 @@ impl Cpu {
                 let value = old.wrapping_sub(1);
                 self.$setter(value);
                 bus.notify_oam_inc_dec(old);
-                bus.notify_oam_inc_dec(value);
             }};
         }
 

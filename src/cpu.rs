@@ -157,16 +157,24 @@ impl Cpu {
 
     pub fn pop(&mut self, bus: &mut Bus) -> u16 {
         let addr_lo = self.sp;
-        bus.notify_oam_access(addr_lo, false);
         let lo = bus.read(addr_lo) as u16;
+        if (0xFE00..=0xFEFF).contains(&addr_lo) {
+            bus.notify_oam_access(addr_lo, false);
+        }
         self.sp = self.sp.wrapping_add(1);
-        bus.notify_oam_inc_dec(self.sp);
+        if (0xFE00..=0xFEFF).contains(&addr_lo) {
+            bus.notify_oam_inc_dec(addr_lo);
+        }
 
         let addr_hi = self.sp;
-        bus.notify_oam_access(addr_hi, false);
         let hi = bus.read(addr_hi) as u16;
+        if (0xFE00..=0xFEFF).contains(&addr_hi) {
+            bus.notify_oam_access(addr_hi, false);
+        }
         self.sp = self.sp.wrapping_add(1);
-        bus.notify_oam_inc_dec(self.sp);
+        if (0xFE00..=0xFEFF).contains(&addr_hi) {
+            bus.notify_oam_inc_dec(addr_hi);
+        }
 
         (hi << 8) | lo
     }
