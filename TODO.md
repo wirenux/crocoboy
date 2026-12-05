@@ -59,6 +59,8 @@
 
 - [ ] add save state as file
 
+- [ ] add vsync for old pc
+
 - [ ] (LAST) remove data from link cable to text
 
 - [?] add snake.gb to github release
