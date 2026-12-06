@@ -13,6 +13,8 @@ const COLOR_SEPARATOR: u32 = 0x00F59E0B;
 const COLOR_BLACK: u32 = 0x00000000;
 const COLOR_GREEN: u32 = 0x0022C55E;
 
+const OAM_BUG_SHIFT: i32 = -8;
+
 #[derive(Debug)]
 pub struct Ppu {
     pub lcdc: u8,
@@ -601,55 +603,67 @@ impl Ppu {
             || (self.stat & 0x08 != 0 && mode == 0) // HBlank
     }
 
-    pub fn on_oam_inc_dec(&mut self, addr: u16) {
-        if !self.lcd_on() || self.mode() != 2 || !(0xFE00..=0xFEFF).contains(&addr) {
+    fn corrupt_oam_row(&mut self, is_write: bool, delay: u32) {
+        if !self.lcd_on() {
             return;
         }
 
-        let row = ((self.dots / 4) as usize).min(19);
-        let row_offset = row * 8;
-        if row_offset + 8 > self.oam.len() {
+        let mut line = self.ly as i32;
+        let mut t = self.dots as i32 + delay as i32 + OAM_BUG_SHIFT;
+
+        if t >= 456 {
+            t -= 456;
+            line = (line + 1) % 154;
+        } else if t < 0 {
+            t += 456;
+            line = (line + 153) % 154;
+        }
+
+        if line >= 144 {
             return;
         }
+
+        if line == self.ly as i32 && self.ly == 0 && self.first_line_after_enable {
+            return;
+        }
+
+        if t >= 80 {
+            return;
+        }
+
+        let row = (t / 4) as usize; // 0..=19
 
         if row == 0 {
-            let mut copy = [0u8; 8];
-            copy.copy_from_slice(&self.oam[0..8]);
-            for i in 0..8 {
-                self.oam[i] = copy[i % 4];
-            }
+            return;
+        }
+
+        let cur = row * 8;
+        let prev = cur - 8;
+
+        let word = |o: &[u8; 0xA0], i: usize| u16::from_le_bytes([o[i], o[i + 1]]);
+        let a = word(&self.oam, cur);
+        let b = word(&self.oam, prev);
+        let c = word(&self.oam, prev + 4);
+
+        let first = if is_write {
+            ((a ^ c) & (b ^ c)) ^ c
         } else {
-            let prev_offset = (row - 1) * 8;
-            self.oam[row_offset] = self.oam[prev_offset];
-            self.oam[row_offset + 1] = self.oam[prev_offset + 1];
+            b | (a & c)
+        };
+
+        self.oam[cur..cur + 2].copy_from_slice(&first.to_le_bytes());
+        self.oam.copy_within(prev + 2..prev + 8, cur + 2);
+    }
+
+    pub fn on_oam_inc_dec(&mut self, addr: u16, delay: u32) {
+        if (0xFE00..=0xFEFF).contains(&addr) {
+            self.corrupt_oam_row(true, delay);
         }
     }
 
-    pub fn on_oam_access(&mut self, addr: u16, is_write: bool) {
-        if !self.lcd_on() || self.mode() != 2 || !(0xFE00..=0xFEFF).contains(&addr) {
-            return;
-        }
-
-        let row = ((self.dots / 4) as usize).min(19);
-        let row_offset = row * 8;
-        if row_offset + 8 > self.oam.len() {
-            return;
-        }
-
-        if row == 0 {
-            let mut copy = [0u8; 8];
-            copy.copy_from_slice(&self.oam[0..8]);
-            for i in 0..8 {
-                self.oam[i] = copy[i % 4];
-            }
-        } else {
-            let prev_offset = (row - 1) * 8;
-            self.oam[row_offset] = self.oam[prev_offset];
-            self.oam[row_offset + 1] = self.oam[prev_offset + 1];
-            if is_write {
-                self.oam[row_offset + 2] = self.oam[prev_offset + 2];
-                self.oam[row_offset + 3] = self.oam[prev_offset + 3];
-            }
+    pub fn on_oam_access(&mut self, addr: u16, is_write: bool, delay: u32) {
+        if (0xFE00..=0xFEFF).contains(&addr) {
+            self.corrupt_oam_row(is_write, delay);
         }
     }
 }

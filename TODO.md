@@ -51,10 +51,10 @@
     - [x] fix 01
     - [x] fix 02
     - [x] fix 03
-    - [ ] fix 04
-    - [ ] fix 05
-    - [ ] fix 06
-    - [ ] fix 07
+    - [x] fix 04
+    - [x] fix 05
+    - [x] fix 06
+    - [x] fix 07
     - [ ] fix 08
 
 - [ ] add save state as file

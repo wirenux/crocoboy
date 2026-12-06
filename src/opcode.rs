@@ -83,7 +83,7 @@ impl Cpu {
                 let old = self.$getter();
                 let value = old.wrapping_add(1);
                 self.$setter(value);
-                bus.notify_oam_inc_dec(old);
+                bus.notify_oam_inc_dec_at(old, 4);
             }};
         }
 
@@ -92,7 +92,7 @@ impl Cpu {
                 let old = self.$getter();
                 let value = old.wrapping_sub(1);
                 self.$setter(value);
-                bus.notify_oam_inc_dec(old);
+                bus.notify_oam_inc_dec_at(old, 4);
             }};
         }
 
@@ -343,10 +343,8 @@ impl Cpu {
             0x32 => ld_hl_inc_dec!(store, wrapping_sub),
             0x33 => {
                 let old = self.sp;
-                let value = old.wrapping_add(1);
-                self.sp = value;
-                bus.notify_oam_inc_dec(old);
-                bus.notify_oam_inc_dec(value);
+                self.sp = old.wrapping_add(1);
+                bus.notify_oam_inc_dec_at(old, 4);
             }
             0x34 => {
                 let v = bus.read(self.hl());
@@ -372,10 +370,8 @@ impl Cpu {
             0x3A => ld_hl_inc_dec!(load, wrapping_sub),
             0x3B => {
                 let old = self.sp;
-                let value = old.wrapping_sub(1);
-                self.sp = value;
-                bus.notify_oam_inc_dec(old);
-                bus.notify_oam_inc_dec(value);
+                self.sp = old.wrapping_sub(1);
+                bus.notify_oam_inc_dec_at(old, 4);
             }
             0x3C => inc_r!(a),
             0x3D => dec_r!(a),

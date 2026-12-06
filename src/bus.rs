@@ -189,11 +189,19 @@ impl Bus {
     }
 
     pub fn notify_oam_inc_dec(&mut self, addr: u16) {
-        self.ppu.on_oam_inc_dec(addr);
+        self.ppu.on_oam_inc_dec(addr, 0);
+    }
+
+    pub fn notify_oam_inc_dec_at(&mut self, addr: u16, delay: u32) {
+        self.ppu.on_oam_inc_dec(addr, delay);
     }
 
     pub fn notify_oam_access(&mut self, addr: u16, is_write: bool) {
-        self.ppu.on_oam_access(addr, is_write);
+        self.ppu.on_oam_access(addr, is_write, 0);
+    }
+
+    pub fn notify_oam_access_at(&mut self, addr: u16, is_write: bool, delay: u32) {
+        self.ppu.on_oam_access(addr, is_write, delay);
     }
 }
 
