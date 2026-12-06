@@ -64,7 +64,13 @@ impl Bus {
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize],
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize],
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize],
-            0xFE00..=0xFE9F => self.ppu.oam[(address - 0xFE00) as usize],
+            0xFE00..=0xFE9F => {
+                if matches!(self.ppu.mode(), 2 | 3) {
+                    0xFF
+                } else {
+                    self.ppu.oam[(address - 0xFE00) as usize]
+                }
+            }
             0xFEA0..=0xFEFF => 0xFF, // unusable
             0xFF00 => self.joypad.read(),
             0xFF01 => self.sb,
@@ -102,7 +108,11 @@ impl Bus {
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize] = value,
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize] = value,
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize] = value,
-            0xFE00..=0xFE9F => self.ppu.oam[(address - 0xFE00) as usize] = value,
+            0xFE00..=0xFE9F => {
+                if !matches!(self.ppu.mode(), 2 | 3) {
+                    self.ppu.oam[(address - 0xFE00) as usize] = value
+                }
+            }
             0xFEA0..=0xFEFF => {} // unusable
             0xFF00 => self.joypad.write(value),
             0xFF01 => self.sb = value,
@@ -202,6 +212,10 @@ impl Bus {
 
     pub fn notify_oam_access_at(&mut self, addr: u16, is_write: bool, delay: u32) {
         self.ppu.on_oam_access(addr, is_write, delay);
+    }
+
+    pub fn notify_oam_read_inc_at(&mut self, addr: u16, delay: u32) {
+        self.ppu.on_oam_read_inc_dec(addr, delay);
     }
 }
 

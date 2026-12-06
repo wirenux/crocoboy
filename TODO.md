@@ -47,7 +47,7 @@
 
 - [ ] put title of rom in window title
 
-- [ ] get oam_bug.gb to run
+- [x] get oam_bug.gb to run
     - [x] fix 01
     - [x] fix 02
     - [x] fix 03
@@ -55,11 +55,19 @@
     - [x] fix 05
     - [x] fix 06
     - [x] fix 07
-    - [ ] fix 08
+    - [x] fix 08
 
 - [ ] add save state as file
+    - [ ] add a if condition in main.rs to stop when copying data
+    - [ ] clone cpu, bus, ppu (? cartridge)
+    - [ ] print them (debug)
+    - [ ] save them as is in binary or in json
+    - [ ] being able to open a savestate file
+        - [ ] add a if when opening to stop the emulator
 
 - [ ] add vsync for old pc
+
+- [ ] add a `.md` file to show progress with date
 
 - [ ] (LAST) remove data from link cable to text
 
@@ -76,7 +84,7 @@ pass `instr_timing.gb`
 
 have mbc1
 
-ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it
+ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it & debug hard ppu concept
 
 fun fact: used link cxable to get cpu test result because i didn't have a screen at the moment
 

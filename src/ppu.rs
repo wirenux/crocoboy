@@ -14,6 +14,7 @@ const COLOR_BLACK: u32 = 0x00000000;
 const COLOR_GREEN: u32 = 0x0022C55E;
 
 const OAM_BUG_SHIFT: i32 = -8;
+const OAM_BUG_LAST_ROW: usize = 19;
 
 #[derive(Debug)]
 pub struct Ppu {
@@ -594,7 +595,12 @@ impl Ppu {
     }
 
     fn stat_line(&self) -> bool {
-        let mode = self.mode();
+        let mut mode = self.mode();
+
+        if self.first_line_after_enable && self.ly == 0 && self.dots < 76 {
+            mode = 3;
+        }
+
         let coincidence = self.ly == self.lyc;
 
         (self.stat & 0x40 != 0 && coincidence) // LYC = LY
@@ -603,9 +609,9 @@ impl Ppu {
             || (self.stat & 0x08 != 0 && mode == 0) // HBlank
     }
 
-    fn corrupt_oam_row(&mut self, is_write: bool, delay: u32) {
+    fn oam_bug_row(&self, delay: u32) -> Option<usize> {
         if !self.lcd_on() {
-            return;
+            return None;
         }
 
         let mut line = self.ly as i32;
@@ -620,30 +626,37 @@ impl Ppu {
         }
 
         if line >= 144 {
-            return;
+            return None;
         }
-
         if line == self.ly as i32 && self.ly == 0 && self.first_line_after_enable {
-            return;
+            return None;
         }
-
         if t >= 80 {
-            return;
+            return None;
         }
 
-        let row = (t / 4) as usize; // 0..=19
+        let row = (t / 4) as usize;
+        if row > OAM_BUG_LAST_ROW {
+            return None;
+        }
 
+        Some(row)
+    }
+
+    fn oam_word(&self, i: usize) -> u16 {
+        u16::from_le_bytes([self.oam[i], self.oam[i + 1]])
+    }
+
+    fn apply_row_corruption(&mut self, row: usize, is_write: bool) {
         if row == 0 {
             return;
         }
-
         let cur = row * 8;
         let prev = cur - 8;
 
-        let word = |o: &[u8; 0xA0], i: usize| u16::from_le_bytes([o[i], o[i + 1]]);
-        let a = word(&self.oam, cur);
-        let b = word(&self.oam, prev);
-        let c = word(&self.oam, prev + 4);
+        let a = self.oam_word(cur);
+        let b = self.oam_word(prev);
+        let c = self.oam_word(prev + 4);
 
         let first = if is_write {
             ((a ^ c) & (b ^ c)) ^ c
@@ -653,6 +666,12 @@ impl Ppu {
 
         self.oam[cur..cur + 2].copy_from_slice(&first.to_le_bytes());
         self.oam.copy_within(prev + 2..prev + 8, cur + 2);
+    }
+
+    fn corrupt_oam_row(&mut self, is_write: bool, delay: u32) {
+        if let Some(row) = self.oam_bug_row(delay) {
+            self.apply_row_corruption(row, is_write);
+        }
     }
 
     pub fn on_oam_inc_dec(&mut self, addr: u16, delay: u32) {
@@ -665,6 +684,37 @@ impl Ppu {
         if (0xFE00..=0xFEFF).contains(&addr) {
             self.corrupt_oam_row(is_write, delay);
         }
+    }
+
+    pub fn on_oam_read_inc_dec(&mut self, addr: u16, delay: u32) {
+        if !(0xFE00..=0xFEFF).contains(&addr) {
+            return;
+        }
+
+        let Some(row) = self.oam_bug_row(delay) else {
+            return;
+        };
+
+        if (4..=18).contains(&row) {
+            let r2 = (row - 2) * 8;
+            let r1 = (row - 1) * 8;
+            let r0 = row * 8;
+
+            let a = self.oam_word(r2); // first word, two rows up
+            let b = self.oam_word(r1); // first word, previous row
+            let c = self.oam_word(r0); // first word, current row
+            let d = self.oam_word(r1 + 4); // third word, previous row
+
+            let nb = (b & (a | c | d)) | (a & c & d);
+            self.oam[r1..r1 + 2].copy_from_slice(&nb.to_le_bytes());
+
+            // previous row (after corruption) is copied two rows up
+            let mut copy = [0u8; 8];
+            copy.copy_from_slice(&self.oam[r1..r1 + 8]);
+            self.oam[r2..r2 + 8].copy_from_slice(&copy);
+        }
+
+        self.apply_row_corruption(row, false);
     }
 }
 

@@ -153,7 +153,7 @@ impl Cpu {
             ($self:ident, $cond:expr) => {{
                 let addr = $self.fetch_word(bus);
                 if $cond {
-                    $self.push(bus, $self.pc);
+                    $self.push_at(bus, $self.pc, 12);
                     $self.pc = addr;
                     extra += 12;
                 }
@@ -173,19 +173,15 @@ impl Cpu {
         macro_rules! ld_hl_inc_dec {
             (store, $op:ident) => {{
                 let hl = self.hl();
+                bus.notify_oam_access_at(hl, true, 4);
                 bus.write(hl, self.a);
-                let next = hl.$op(1);
                 self.set_hl(hl.$op(1));
-                bus.notify_oam_inc_dec(hl);
-                bus.notify_oam_inc_dec(next);
             }};
             (load, $op:ident) => {{
                 let hl = self.hl();
+                bus.notify_oam_read_inc_at(hl, 4);
                 self.a = bus.read(hl);
-                let next = hl.$op(1);
                 self.set_hl(hl.$op(1));
-                bus.notify_oam_inc_dec(hl);
-                bus.notify_oam_inc_dec(next);
             }};
         }
 
@@ -224,7 +220,7 @@ impl Cpu {
             let bit = pending.trailing_zeros() as u8;
             self.ime = false;
             bus.clear_interrupt(bit);
-            self.push(bus, self.pc);
+            self.push_at(bus, self.pc, 8);
             self.pc = 0x0040 + 8 * bit as u16;
             return 20;
         }
@@ -538,7 +534,7 @@ impl Cpu {
             0xBF => cp_r!(a),
             0xC0 => {
                 if !self.flag_z() {
-                    self.pc = self.pop(bus);
+                    self.pc = self.pop_at(bus, 8);
                     extra += 12;
                 }
             }
@@ -557,7 +553,7 @@ impl Cpu {
             0xC7 => rst!(0x0000),
             0xC8 => {
                 if self.flag_z() {
-                    self.pc = self.pop(bus);
+                    self.pc = self.pop_at(bus, 8);
                     extra += 12;
                 }
             }
@@ -572,7 +568,7 @@ impl Cpu {
             0xCC => call_cc!(self, self.flag_z()),
             0xCD => {
                 let addr = self.fetch_word(bus);
-                self.push(bus, self.pc);
+                self.push_at(bus, self.pc, 12);
                 self.pc = addr;
             }
             0xCE => {
@@ -582,7 +578,7 @@ impl Cpu {
             0xCF => rst!(0x0008),
             0xD0 => {
                 if !self.flag_c() {
-                    self.pc = self.pop(bus);
+                    self.pc = self.pop_at(bus, 8);
                     extra += 12;
                 }
             }
@@ -597,7 +593,7 @@ impl Cpu {
             0xD7 => rst!(0x0010),
             0xD8 => {
                 if self.flag_c() {
-                    self.pc = self.pop(bus);
+                    self.pc = self.pop_at(bus, 8);
                     extra += 12;
                 }
             }
@@ -999,5 +995,40 @@ mod tests {
         assert_eq!(cpu.a, 0x00); // 0 - 0xFF - 1 wraps to 0
         assert!(cpu.flag_z());
         assert!(cpu.flag_c());
+    }
+
+    #[test]
+    fn inc_dec_rp_all_corrupt_oam_in_mode2() {
+        // (opcode, name)
+        let ops: [(u8, &str); 8] = [
+            (0x03, "INC BC"),
+            (0x0B, "DEC BC"),
+            (0x13, "INC DE"),
+            (0x1B, "DEC DE"),
+            (0x23, "INC HL"),
+            (0x2B, "DEC HL"),
+            (0x33, "INC SP"),
+            (0x3B, "DEC SP"),
+        ];
+
+        for (op, name) in ops {
+            let (mut cpu, mut bus) = setup(&[op]);
+
+            // distinct bytes so every row differs
+            for i in 0..0xA0 {
+                bus.ppu.oam[i] = (i as u8).wrapping_mul(7).wrapping_add(3);
+            }
+            bus.ppu.tick(40); // somewhere in the middle of mode 2 on line 0
+            let before = bus.ppu.oam;
+
+            cpu.set_bc(0xFE80);
+            cpu.set_de(0xFE80);
+            cpu.set_hl(0xFE80);
+            cpu.sp = 0xFE80;
+
+            cpu.step(&mut bus);
+
+            assert_ne!(bus.ppu.oam, before, "{name} did not corrupt OAM");
+        }
     }
 }

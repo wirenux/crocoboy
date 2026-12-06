@@ -138,43 +138,37 @@ impl Cpu {
     }
 
     pub fn push(&mut self, bus: &mut Bus, val: u16) {
-        let sp_hi_addr = self.sp;
-        self.sp = self.sp.wrapping_sub(1);
-        bus.notify_oam_inc_dec(sp_hi_addr);
-        bus.notify_oam_inc_dec(self.sp);
-        bus.notify_oam_access(sp_hi_addr, true);
-        bus.notify_oam_access(self.sp, true);
-        bus.write(self.sp, (val >> 8) as u8);
+        self.push_at(bus, val, 4);
+    }
 
-        let sp_lo_addr = self.sp;
+    pub fn push_at(&mut self, bus: &mut Bus, val: u16, base: u32) {
+        bus.notify_oam_inc_dec_at(self.sp, base);
         self.sp = self.sp.wrapping_sub(1);
-        bus.notify_oam_inc_dec(sp_lo_addr);
-        bus.notify_oam_inc_dec(self.sp);
-        bus.notify_oam_access(sp_lo_addr, true);
-        bus.notify_oam_access(self.sp, true);
+
+        // high byte write
+        bus.notify_oam_access_at(self.sp, true, base + 4);
+        bus.write(self.sp, (val >> 8) as u8);
+        self.sp = self.sp.wrapping_sub(1);
+
+        // low byte write
+        bus.notify_oam_access_at(self.sp, true, base + 8);
         bus.write(self.sp, val as u8);
     }
 
     pub fn pop(&mut self, bus: &mut Bus) -> u16 {
+        self.pop_at(bus, 4)
+    }
+
+    pub fn pop_at(&mut self, bus: &mut Bus, base: u32) -> u16 {
         let addr_lo = self.sp;
+        bus.notify_oam_read_inc_at(addr_lo, base);
         let lo = bus.read(addr_lo) as u16;
-        if (0xFE00..=0xFEFF).contains(&addr_lo) {
-            bus.notify_oam_access(addr_lo, false);
-        }
         self.sp = self.sp.wrapping_add(1);
-        if (0xFE00..=0xFEFF).contains(&addr_lo) {
-            bus.notify_oam_inc_dec(addr_lo);
-        }
 
         let addr_hi = self.sp;
+        bus.notify_oam_access_at(addr_hi, false, base + 4);
         let hi = bus.read(addr_hi) as u16;
-        if (0xFE00..=0xFEFF).contains(&addr_hi) {
-            bus.notify_oam_access(addr_hi, false);
-        }
         self.sp = self.sp.wrapping_add(1);
-        if (0xFE00..=0xFEFF).contains(&addr_hi) {
-            bus.notify_oam_inc_dec(addr_hi);
-        }
 
         (hi << 8) | lo
     }
