@@ -285,26 +285,32 @@ impl Ppu {
         let ly = self.ly as usize;
         let mut bg_ids = [0u8; SCREEN_W];
 
-        for x in 0..SCREEN_W {
-            let bg_x = (x as u8).wrapping_add(self.scx);
-            let bg_y = (ly as u8).wrapping_add(self.scy);
+        let bg_enabled = self.lcdc & 0x01 != 0;
 
-            let map_base: usize = if self.lcdc & 0x08 != 0 {
-                0x1C00
-            } else {
-                0x1800
-            };
+        if bg_enabled {
+            for x in 0..SCREEN_W {
+                let bg_x = (x as u8).wrapping_add(self.scx);
+                let bg_y = (ly as u8).wrapping_add(self.scy);
 
-            let tile_col = (bg_x / 8) as usize;
-            let tile_row = (bg_y / 8) as usize;
+                let map_base: usize = if self.lcdc & 0x08 != 0 {
+                    0x1C00
+                } else {
+                    0x1800
+                };
 
-            let tile_idx = self.vram[map_base + tile_row * 32 + tile_col];
+                let tile_col = (bg_x / 8) as usize;
+                let tile_row = (bg_y / 8) as usize;
 
-            let id = self.tile_pixel(tile_idx, bg_x, bg_y);
-            bg_ids[x] = id;
-            let shade = (self.bgp >> (id * 2)) & 3;
+                let tile_idx = self.vram[map_base + tile_row * 32 + tile_col];
 
-            self.framebuffer[ly * SCREEN_W + x] = shade;
+                let id = self.tile_pixel(tile_idx, bg_x, bg_y);
+                bg_ids[x] = id;
+                let shade = (self.bgp >> (id * 2)) & 3;
+
+                self.framebuffer[ly * SCREEN_W + x] = shade;
+            }
+        } else {
+            self.framebuffer[ly * SCREEN_W..(ly + 1) * SCREEN_W].fill(0);
         }
 
         let win_enabled =

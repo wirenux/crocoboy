@@ -31,7 +31,9 @@
     - [x] sprite
     - [x] window
     - [x] add STAT interrupts (problem find in zelda and mario land 1)
-    - [ ] pass oam_bug
+    - [x] pass oam_bug
+    - [x] pass dmg-acid2
+        - [x] make the hair dissapear (add `if bg_enabled`)
 - [x] joypad
 
 - [ ] add debug window
@@ -56,6 +58,14 @@
     - [x] fix 06
     - [x] fix 07
     - [x] fix 08
+
+- [ ] get mem_timing.gb to run
+    - [ ] fix 01
+    - [ ] fix 02
+    - [ ] fix 03
+    - [ ] fix 01
+
+- [ ] get interupt_time.gb to run
 
 - [ ] add save state as file
     - [ ] add a if condition in main.rs to stop when copying data
