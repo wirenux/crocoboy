@@ -66,6 +66,17 @@
 
 - [ ] get interupt_time.gb to run
 
+- [ ] get mooneye `acceptance/` to run (to see if passed, look at `B` `C` `D` `E` `H` `L` they should make the fibonnaci suite (number are in hex so you need to convert them to base 10))
+      you can also know if a test failed or passed with the link port to char, `"` mean passed, `BBBBBB` mean failed
+    - [ ] call_timing
+    - [ ] ret_timing
+    - [ ] push_timing
+    - [ ] rst_timing
+    - [x] ei_timing
+    - [x] halt_ime0_ei
+    - [x] intr_timing
+    - [ ] rapid_di_ei
+
 - [ ] add save state as file
     - [ ] add a if condition in main.rs to stop when copying data
     - [ ] clone cpu, bus, ppu (? cartridge)
@@ -76,7 +87,7 @@
 
 - [ ] add vsync for old pc
 
-- [ ] add a `.md` file to show progress with date
+- [ ] add a `.md` file to show progress of the emulator with date end screenshots
 
 - [ ] (LAST) remove data from link cable to text
 
