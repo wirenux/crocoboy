@@ -13,7 +13,7 @@ const COLOR_SEPARATOR: u32 = 0x00F59E0B;
 const COLOR_BLACK: u32 = 0x00000000;
 const COLOR_GREEN: u32 = 0x0022C55E;
 
-const OAM_BUG_SHIFT: i32 = -8;
+const OAM_BUG_SHIFT: i32 = 0;
 const OAM_BUG_LAST_ROW: usize = 19;
 
 #[derive(Debug)]
