@@ -26,8 +26,8 @@ fn main() {
         process::exit(1);
     });
 
-    println!("title: {}", cart.title());
-    println!("cartridge type: {}", cart.cartridge_type());
+    let mbc = mbc_name(cart.cartridge_type());
+    let mut window_title = format!("CrocoBoy - {} ({})", cart.title(), mbc);
 
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
@@ -44,7 +44,7 @@ fn main() {
     .expect("Can't open window");
 
     let mut window = Window::new(
-        "CrocoBoy",
+        &window_title,
         SCREEN_W,
         SCREEN_H,
         WindowOptions {
@@ -125,5 +125,23 @@ fn main() {
         window
             .update_with_buffer(&pixels, SCREEN_W, SCREEN_H)
             .unwrap()
+    }
+}
+
+fn mbc_name(cart_type: u8) -> &'static str {
+    match cart_type {
+        0x00 | 0x08 | 0x09 => "ROM only",
+        0x01..=0x03 => "MBC1",
+        0x05 | 0x06 => "MBC2",
+        0x0B..=0x0D => "MMM01",
+        0x0F..=0x13 => "MBC3",
+        0x19..=0x1E => "MBC5",
+        0x20 => "MBC6",
+        0x22 => "MBC7",
+        0xFC => "Pocket Camera",
+        0xFD => "Bandai TAMA5",
+        0xFE => "HuC3",
+        0xFF => "HuC1",
+        _ => "unknown",
     }
 }

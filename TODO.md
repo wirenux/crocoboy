@@ -47,7 +47,8 @@
         - [x] rearrange it
     - [ ] add step by step (? or scanline by scanline)
 
-- [ ] put title of rom in window title
+- [x] put title of rom in window title
+- [x] put type of rom in window title `(MBC1)`
 
 - [x] get oam_bug.gb to run
     - [x] fix 01
@@ -109,3 +110,21 @@ ai usage: understanding some opcode (but no code) & generating test code & help 
 fun fact: used link cxable to get cpu test result because i didn't have a screen at the moment
 
 /!\ on wayland you might need to do `env WAYLAND_DISPLAY= crocoboy <roms.gb>`
+
+ressources used: (maybe add a ressources.md file)
+
+pandocs
+
+https://yushiomote.org/posts/gameboy-emu
+
+https://meganesu.github.io/generate-gb-opcodes/
+
+https://youtu.be/F2AXJgsrs90?si=w2NfO20L2ClVWP0L
+
+https://youtu.be/gYQMdox5gzI?si=iW4bvbK3Rys2BKAF
+
+https://youtu.be/sZDclg-P15s?si=EK1ZakU5Bf3OJKOf
+
+https://youtu.be/B7seNuQncvU?si=btAGzS_m9fI4V1yv
+
+https://youtu.be/lgWQt2RTUjY?si=pPm3ww2-d9J9aOsW
