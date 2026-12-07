@@ -26,7 +26,7 @@
 - [x] pass instr_timing.gb
 
 - [x] CPU ! :YAY:
-- [ ] PPU
+- [x] PPU
     - [x] background
     - [x] sprite
     - [x] window
@@ -53,17 +53,16 @@
     - [x] fix 01
     - [x] fix 02
     - [x] fix 03
-    - [x] fix 04
-    - [x] fix 05
-    - [x] fix 06
-    - [x] fix 07
-    - [x] fix 08
+    - [ ] fix 04
+    - [ ] fix 05
+    - [ ] fix 06
+    - [ ] fix 07
+    - [ ] fix 08
 
-- [ ] get mem_timing.gb to run
-    - [ ] fix 01
-    - [ ] fix 02
-    - [ ] fix 03
-    - [ ] fix 01
+- [x] get mem_timing.gb to run
+    - [x] fix 01
+    - [x] fix 02
+    - [x] fix 03
 
 - [ ] get interupt_time.gb to run
 

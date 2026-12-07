@@ -615,13 +615,13 @@ impl Ppu {
             || (self.stat & 0x08 != 0 && mode == 0) // HBlank
     }
 
-    fn oam_bug_row(&self, delay: u32) -> Option<usize> {
+    fn oam_bug_row(&self, delay: i32) -> Option<usize> {
         if !self.lcd_on() {
             return None;
         }
 
         let mut line = self.ly as i32;
-        let mut t = self.dots as i32 + delay as i32 + OAM_BUG_SHIFT;
+        let mut t = self.dots as i32 + delay + OAM_BUG_SHIFT;
 
         if t >= 456 {
             t -= 456;
@@ -674,25 +674,25 @@ impl Ppu {
         self.oam.copy_within(prev + 2..prev + 8, cur + 2);
     }
 
-    fn corrupt_oam_row(&mut self, is_write: bool, delay: u32) {
+    fn corrupt_oam_row(&mut self, is_write: bool, delay: i32) {
         if let Some(row) = self.oam_bug_row(delay) {
             self.apply_row_corruption(row, is_write);
         }
     }
 
-    pub fn on_oam_inc_dec(&mut self, addr: u16, delay: u32) {
+    pub fn on_oam_inc_dec(&mut self, addr: u16, delay: i32) {
         if (0xFE00..=0xFEFF).contains(&addr) {
             self.corrupt_oam_row(true, delay);
         }
     }
 
-    pub fn on_oam_access(&mut self, addr: u16, is_write: bool, delay: u32) {
+    pub fn on_oam_access(&mut self, addr: u16, is_write: bool, delay: i32) {
         if (0xFE00..=0xFEFF).contains(&addr) {
             self.corrupt_oam_row(is_write, delay);
         }
     }
 
-    pub fn on_oam_read_inc_dec(&mut self, addr: u16, delay: u32) {
+    pub fn on_oam_read_inc_dec(&mut self, addr: u16, delay: i32) {
         if !(0xFE00..=0xFEFF).contains(&addr) {
             return;
         }

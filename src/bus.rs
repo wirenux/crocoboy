@@ -22,6 +22,8 @@ pub struct Bus {
     mode: u8,
     ram_enabled: bool,
     div_counter: u16,
+    ticked: u32,
+    accesses: u32,
 }
 
 impl Bus {
@@ -43,10 +45,12 @@ impl Bus {
             mode: 0,
             ram_enabled: false,
             div_counter: 0,
+            ticked: 0,
+            accesses: 0,
         }
     }
 
-    pub fn read(&mut self, address: u16) -> u8 {
+    fn read_raw(&mut self, address: u16) -> u8 {
         match address {
             0x0000..=0x3FFF => {
                 let bank = if self.mode == 1 {
@@ -95,7 +99,12 @@ impl Bus {
         }
     }
 
-    pub fn write(&mut self, address: u16, value: u8) {
+    pub fn read(&mut self, address: u16) -> u8 {
+        self.sync_access();
+        self.read_raw(address)
+    }
+
+    fn write_raw(&mut self, address: u16, value: u8) {
         match address {
             0x0000..=0x1FFF => self.ram_enabled = value & 0x0F == 0x0A,
             0x2000..=0x3FFF => {
@@ -136,7 +145,7 @@ impl Bus {
                 self.io[0x46] = value;
                 let src_base = (value as u16) << 8;
                 for i in 0..0xA0u16 {
-                    let byte = self.read(src_base + i);
+                    let byte = self.read_raw(src_base + i);
                     self.ppu.oam[i as usize] = byte;
                 }
             }
@@ -149,6 +158,39 @@ impl Bus {
             0xFF80..=0xFFFE => self.hram[(address - 0xFF80) as usize] = value,
             0xFFFF => self.ie = value,
         }
+    }
+
+    pub fn write(&mut self, address: u16, value: u8) {
+        self.sync_access();
+        self.write_raw(address, value);
+    }
+
+    fn sync_access(&mut self) {
+        let target = self.accesses * 4;
+        if target > self.ticked {
+            self.advance(target - self.ticked);
+            self.ticked = target;
+        }
+        self.accesses += 1;
+    }
+
+    fn advance(&mut self, cycles: u32) {
+        for _ in 0..cycles {
+            let old = self.timer_signal();
+            self.div_counter = self.div_counter.wrapping_add(1);
+            let new = self.timer_signal();
+
+            if old && !new {
+                let tima = self.io[0x05];
+                if tima == 0xFF {
+                    self.io[0x05] = self.io[0x06];
+                    self.io[0x0F] |= 1 << 2;
+                } else {
+                    self.io[0x05] = tima + 1;
+                }
+            }
+        }
+        self.io[0x0F] |= self.ppu.tick(cycles);
     }
 
     fn rom_bytes(&self, offset: usize) -> u8 {
@@ -168,22 +210,10 @@ impl Bus {
     }
 
     pub fn tick(&mut self, cycles: u32) {
-        for _ in 0..cycles {
-            let old = self.timer_signal();
-            self.div_counter = self.div_counter.wrapping_add(1);
-            let new = self.timer_signal();
-
-            if old && !new {
-                let tima = self.io[0x05];
-                if tima == 0xFF {
-                    self.io[0x05] = self.io[0x06];
-                    self.io[0x0F] |= 1 << 2;
-                } else {
-                    self.io[0x05] = tima + 1
-                }
-            }
-        }
-        self.io[0x0F] |= self.ppu.tick(cycles);
+        let remaining = cycles.saturating_sub(self.ticked);
+        self.advance(remaining);
+        self.ticked = 0;
+        self.accesses = 0;
     }
 
     fn timer_signal(&self) -> bool {
@@ -199,23 +229,27 @@ impl Bus {
     }
 
     pub fn notify_oam_inc_dec(&mut self, addr: u16) {
-        self.ppu.on_oam_inc_dec(addr, 0);
+        self.ppu.on_oam_inc_dec(addr, -(self.ticked as i32));
     }
 
     pub fn notify_oam_inc_dec_at(&mut self, addr: u16, delay: u32) {
-        self.ppu.on_oam_inc_dec(addr, delay);
+        self.ppu
+            .on_oam_inc_dec(addr, delay as i32 - self.ticked as i32);
     }
 
     pub fn notify_oam_access(&mut self, addr: u16, is_write: bool) {
-        self.ppu.on_oam_access(addr, is_write, 0);
+        self.ppu
+            .on_oam_access(addr, is_write, -(self.ticked as i32));
     }
 
     pub fn notify_oam_access_at(&mut self, addr: u16, is_write: bool, delay: u32) {
-        self.ppu.on_oam_access(addr, is_write, delay);
+        self.ppu
+            .on_oam_access(addr, is_write, delay as i32 - self.ticked as i32);
     }
 
     pub fn notify_oam_read_inc_at(&mut self, addr: u16, delay: u32) {
-        self.ppu.on_oam_read_inc_dec(addr, delay);
+        self.ppu
+            .on_oam_read_inc_dec(addr, delay as i32 - self.ticked as i32);
     }
 }
 
