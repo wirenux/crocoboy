@@ -1,4 +1,4 @@
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Cartridge {
     pub rom: Vec<u8>,
 }

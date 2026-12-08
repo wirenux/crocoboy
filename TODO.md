@@ -80,13 +80,16 @@
 
 - [ ] add save state as file
     - [-] add a if condition in main.rs to stop when copying data (don't need it since it's single threaded)
-    - [ ] clone cpu bus(= ppu, joypad)
-    - [ ] print them (debug)
+    - [x] detect cmd/supper
+    - [x] detect cmd/super+s and cmd/super+l
+    - [x] clone cpu bus(= ppu, joypad)
+    - [x] print them (debug)
+    - [ ] add load
     - [ ] save them as is in binary or in json
     - [ ] being able to open a savestate file
         - [-] add a if when opening to stop the emulator (don't need it since it's single threaded)
 
-- [ ] add a toast
+- [ ] add a toast (on main window)
     - [ ] on a different thread
     - [ ] wire it to save and load
 

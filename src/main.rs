@@ -60,7 +60,12 @@ fn main() {
 
     let mut debug_pixels = vec![0u32; DEBUG_W * DEBUG_H];
     let mut show_9c00 = false;
+
     let mut m_was_down = false;
+    let mut save_was_down = false;
+    let mut load_was_down = false;
+
+    let mut save: Option<(Cpu, Bus)> = None;
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let mut dpad = 0u8;
@@ -103,11 +108,32 @@ fn main() {
         }
         bus.ppu.frame_ready = false;
 
+        let super_key = (debug_window.is_key_down(Key::LeftSuper)
+            || debug_window.is_key_down(Key::RightSuper))
+            || (window.is_key_down(Key::LeftSuper) || window.is_key_down(Key::RightSuper));
+
         let m_down = debug_window.is_key_down(Key::M) || window.is_key_down(Key::M);
         if m_down && !m_was_down {
             show_9c00 = !show_9c00;
         }
         m_was_down = m_down;
+
+        let save_down =
+            super_key && (debug_window.is_key_down(Key::S) || window.is_key_down(Key::S));
+
+        if save_down && !save_was_down {
+            save = Some((cpu.clone(), bus.clone()));
+            eprintln!("Saved!"); // TODO: later remplace with a toast on main window
+        }
+        save_was_down = save_down;
+
+        let load_down =
+            super_key && (debug_window.is_key_down(Key::L) || window.is_key_down(Key::L));
+
+        if load_down && !load_was_down {
+            // TODO: load
+        }
+        load_was_down = load_down;
 
         if debug_window.is_open() {
             let map_name = if show_9c00 { "9C00" } else { "9800" };

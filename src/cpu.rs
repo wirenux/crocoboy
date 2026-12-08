@@ -5,6 +5,7 @@ const FLAG_N: u8 = 1 << 6;
 const FLAG_H: u8 = 1 << 5;
 const FLAG_C: u8 = 1 << 4;
 
+#[derive(Clone, Debug)]
 pub struct Cpu {
     pub(crate) a: u8,
     pub(crate) f: u8,

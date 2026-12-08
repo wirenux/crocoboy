@@ -4,7 +4,7 @@ use crate::cartridge::Cartridge;
 use crate::joypad::Joypad;
 use crate::ppu::Ppu;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Bus {
     pub cartridge: Cartridge,
     eram: [u8; 0x2000], // 0xA000..=0xBFFF (cartridge RAM)
