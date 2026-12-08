@@ -65,7 +65,7 @@
     - [x] fix 02
     - [x] fix 03
 
-- [ ] get interupt_time.gb to run
+- [-] get interupt_time.gb to run (only for cgb which i'm not doing)
 
 - [ ] get mooneye `acceptance/` to run (to see if passed, look at `B` `C` `D` `E` `H` `L` they should make the fibonnaci suite (number are in hex so you need to convert them to base 10))
       you can also know if a test failed or passed with the link port to char, `"` mean passed, `BBBBBB` mean failed
