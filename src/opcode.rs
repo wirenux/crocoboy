@@ -226,6 +226,7 @@ impl Cpu {
         }
 
         let opcode = self.fetch_bytes(bus);
+        // TODO : REMOVE THIS BEFORE RELEASE
         // eprintln!("Next opcode: {:02X}", opcode);
 
         let enable_ime_after = self.ime_pending;

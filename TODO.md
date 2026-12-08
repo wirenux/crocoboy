@@ -79,12 +79,16 @@
     - [ ] rapid_di_ei
 
 - [ ] add save state as file
-    - [ ] add a if condition in main.rs to stop when copying data
-    - [ ] clone cpu, bus, ppu (? cartridge)
+    - [-] add a if condition in main.rs to stop when copying data (don't need it since it's single threaded)
+    - [ ] clone cpu bus(= ppu, joypad)
     - [ ] print them (debug)
     - [ ] save them as is in binary or in json
     - [ ] being able to open a savestate file
-        - [ ] add a if when opening to stop the emulator
+        - [-] add a if when opening to stop the emulator (don't need it since it's single threaded)
+
+- [ ] add a toast
+    - [ ] on a different thread
+    - [ ] wire it to save and load
 
 - [ ] add vsync for old pc
 
@@ -105,7 +109,7 @@ pass `instr_timing.gb`
 
 have mbc1
 
-ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it & debug hard ppu concept
+ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it & debug hard ppu concept & for debugging timing related bug
 
 fun fact: used link cxable to get cpu test result because i didn't have a screen at the moment
 
