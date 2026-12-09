@@ -6,6 +6,7 @@ use crocoboy::{
     cpu::Cpu,
     ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W},
 };
+use font8x8::{BASIC_FONTS, UnicodeFonts};
 use minifb::{Key, Scale, Window, WindowOptions};
 
 const SHADES: [u32; 4] = [0xE0F8D0, 0x88C070, 0x346856, 0x081820];
@@ -27,7 +28,7 @@ fn main() {
     });
 
     let mbc = mbc_name(cart.cartridge_type());
-    let mut window_title = format!("CrocoBoy - {} ({})", cart.title(), mbc);
+    let window_title = format!("CrocoBoy - {} ({})", cart.title(), mbc);
 
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
@@ -66,6 +67,9 @@ fn main() {
     let mut load_was_down = false;
 
     let mut save: Option<(Cpu, Bus)> = None;
+
+    let mut toast_state: bool = true;
+    let mut toast: Option<(String, u32)> = None; // Message, time (in frame, 120 = 2sec (at 60fps))
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let mut dpad = 0u8;
@@ -123,6 +127,7 @@ fn main() {
 
         if save_down && !save_was_down {
             save = Some((cpu.clone(), bus.clone()));
+            toast = Some(("Saved!".to_string(), 120)); // 2sec
             eprintln!("Saved!"); // TODO: later remplace with a toast on main window
         }
         save_was_down = save_down;
@@ -131,7 +136,15 @@ fn main() {
             super_key && (debug_window.is_key_down(Key::L) || window.is_key_down(Key::L));
 
         if load_down && !load_was_down {
-            // TODO: load
+            if let Some((c, b)) = &save {
+                cpu = c.clone();
+                bus = b.clone();
+                toast = Some(("Loaded!".to_string(), 120)); // 2sec
+                eprintln!("Loaded!") // TODO: later remplace with a toast on main window
+            } else {
+                toast = Some(("No saved state!".to_string(), 120)); // 2sec
+                eprintln!("No saved state!") // TODO: later remplace with a toast on main window
+            }
         }
         load_was_down = load_down;
 
@@ -148,10 +161,85 @@ fn main() {
         for (dst, &shade) in pixels.iter_mut().zip(bus.ppu.framebuffer.iter()) {
             *dst = SHADES[shade as usize];
         }
+
+        if let Some((msg, frames)) = &mut toast {
+            draw_toast(&mut pixels, msg);
+            *frames -= 1;
+        }
+        if matches!(toast, Some((_, 0))) {
+            toast = None;
+        }
+
         window
             .update_with_buffer(&pixels, SCREEN_W, SCREEN_H)
             .unwrap()
     }
+}
+
+fn plot_pixel(buf: &mut [u32], x: isize, y: isize, color: u32) {
+    if x >= 0 && x < SCREEN_W as isize && y >= 0 && y < SCREEN_H as isize {
+        buf[y as usize * SCREEN_W + x as usize] = color;
+    }
+}
+
+fn draw_text(buf: &mut [u32], x: usize, y: usize, text: &str, scale: usize, color: u32) {
+    let scale = scale.max(1);
+    let mut cursor_x = x;
+
+    for ch in text.chars() {
+        if let Some(glyph) = BASIC_FONTS.get(ch) {
+            for (row, byte) in glyph.iter().enumerate() {
+                for col in 0..8 {
+                    if (byte >> col) & 1 == 1 {
+                        let px = cursor_x + col * scale;
+                        let py = y + row * scale;
+                        for dy in 0..scale {
+                            for dx in 0..scale {
+                                plot_pixel(buf, (px + dx) as isize, (py + dy) as isize, color);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cursor_x += 8 * scale;
+    }
+}
+
+fn draw_rect(buf: &mut [u32], x: usize, y: usize, w: usize, h: usize, color: u32) {
+    for dy in 0..h {
+        for dx in 0..w {
+            plot_pixel(buf, (x + dx) as isize, (y + dy) as isize, color);
+        }
+    }
+}
+
+fn draw_box(buf: &mut [u32], x: usize, y: usize, w: usize, h: usize, fill: u32, border: u32) {
+    draw_rect(buf, x, y, w, h, border);
+
+    if w > 2 && h > 2 {
+        draw_rect(buf, x + 1, y + 1, w - 2, h - 2, fill);
+    }
+}
+
+fn draw_toast(buf: &mut [u32], msg: &str) {
+    let scale = 1;
+    let pad = 3;
+    let text_w = msg.chars().count() * 8 * scale;
+    let text_h = 8 * scale;
+    let (x, y) = (4, 4);
+
+    draw_box(
+        buf,
+        x,
+        y,
+        text_w + pad * 2,
+        text_h + pad * 2,
+        SHADES[3],
+        SHADES[1],
+    );
+
+    draw_text(buf, x + pad, y + pad, msg, scale, SHADES[0]);
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {
