@@ -92,6 +92,7 @@
 
 - [x] add a toast (on main window)
     - [-] on a different thread (don't need it)
+    - [x] Toast with name of the rom at start
 
 - [ ] add vsync for old pc
 

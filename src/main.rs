@@ -1,4 +1,4 @@
-use std::{env, fs, process};
+use std::{env, fs, path::Path, process};
 
 use crocoboy::{
     bus::Bus,
@@ -21,6 +21,12 @@ fn main() {
         eprintln!("Can't read {path}: {e}");
         process::exit(1)
     });
+
+    let rom_name = Path::new(&path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("Unknown")
+        .to_string();
 
     let cart = Cartridge::new(rom).unwrap_or_else(|e| {
         eprintln!("{e}");
@@ -69,7 +75,7 @@ fn main() {
     let mut save: Option<(Cpu, Bus)> = None;
 
     let mut toast_state: bool = true;
-    let mut toast: Option<(String, u32)> = None; // Message, time (in frame, 120 = 2sec (at 60fps))
+    let mut toast: Option<(String, u32)> = Some((shorten(&rom_name, 18), 180)); // Message, time (in frame, 120 = 2sec (at 60fps))
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let mut dpad = 0u8;
@@ -240,6 +246,15 @@ fn draw_toast(buf: &mut [u32], msg: &str) {
     );
 
     draw_text(buf, x + pad, y + pad, msg, scale, SHADES[0]);
+}
+
+fn shorten(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        let head: String = s.chars().take(max.saturating_sub(3)).collect();
+        format!("{head}...")
+    }
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {
