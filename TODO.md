@@ -18,8 +18,12 @@
     - [x] 10
     - [x] 11
 - [ ] add banking
+    - [x] No MBC (32 KiB rom only)
     - [x] MBC1
+    - [ ] MBC2
     - [ ] MBC3
+    - [ ] MBC5
+    - [ ] MBC6 (only used on 1 game - Net de Get: minigame)
 - [x] add cycle to step()
 - [x] add Bus::tick
 - [x] add test to bus and opcode
@@ -94,9 +98,36 @@
     - [-] on a different thread (don't need it)
     - [x] Toast with name of the rom at start
 
-- [ ] add vsync for old pc
+- [~] add vsync for old pc
 
-- [ ] add a `.md` file to show progress of the emulator with date end screenshots
+- [ ] file dialog to open a rom (with super/cmd+o)
+
+- [ ] add APU (before: step to write)
+    - [ ] import `cpal` and `ringbuf`
+
+- [ ] support controller (with `gilrs`)
+
+- [ ] add `--headless` flag to not create the window
+
+- [ ] add BOOT ROM support (don't include the real one but let the user do so)
+
+- [ ] turbo mode
+
+- [ ] (maybe V1.1 or not idk) LINK cable support over LAN (tcp or udp)
+
+- [ ] add prefix in `.gbstate` with magic byte / signature / info (containing `CROCOBOY-VX.X`)
+
+- [ ] add a `are you sure you want to quit ?` with a yes/no alert
+
+- [ ] add an RTC implementation
+
+- [ ] add `--help` flag for control and info about the emulator
+
+- [ ] add an FPS counter in debug window
+
+- [ ] (BEFORE LAST) create an icon (maybe just the gameboy pixel art from DMGTile)
+
+- [ ] (LAST) add a `.md` file to show progress of the emulator with date end screenshots
 
 - [ ] (LAST) remove data from link cable to text
 
@@ -118,6 +149,10 @@ ai usage: understanding some opcode (but no code) & generating test code & help 
 fun fact: used link cxable to get cpu test result because i didn't have a screen at the moment
 
 /!\ on wayland you might need to do `env WAYLAND_DISPLAY= crocoboy <roms.gb>`
+
+add legal warning or something like that to talk about roms, boot roms, etc...
+
+say that the `.gbstate` file is stored where the rom is stored
 
 ressources used: (maybe add a ressources.md file)
 
