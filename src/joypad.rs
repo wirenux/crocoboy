@@ -1,3 +1,5 @@
+use crate::state::Reader;
+
 #[derive(Clone, Debug)]
 pub struct Joypad {
     select: u8,
@@ -37,6 +39,16 @@ impl Joypad {
         self.buttons = buttons;
         let after = self.read() & 0x0F;
         (before & !after) != 0
+    }
+
+    pub fn save_state(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&[self.select, self.dpad, self.buttons]);
+    }
+
+    pub fn load_state(&mut self, r: &mut Reader) {
+        self.select = r.u8();
+        self.dpad = r.u8();
+        self.buttons = r.u8();
     }
 }
 

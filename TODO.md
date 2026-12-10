@@ -67,7 +67,7 @@
 
 - [-] get interupt_time.gb to run (only for cgb which i'm not doing)
 
-- [ ] get mooneye `acceptance/` to run (to see if passed, look at `B` `C` `D` `E` `H` `L` they should make the fibonnaci suite (number are in hex so you need to convert them to base 10))
+- [?] get mooneye `acceptance/` to run (to see if passed, look at `B` `C` `D` `E` `H` `L` they should make the fibonnaci suite (number are in hex so you need to convert them to base 10))
       you can also know if a test failed or passed with the link port to char, `"` mean passed, `BBBBBB` mean failed
     - [ ] call_timing
     - [ ] ret_timing
@@ -78,15 +78,15 @@
     - [x] intr_timing
     - [ ] rapid_di_ei
 
-- [ ] add save state as file
+- [x] add save state as file
     - [-] add a if condition in main.rs to stop when copying data (don't need it since it's single threaded)
     - [x] detect cmd/supper
     - [x] detect cmd/super+s and cmd/super+l
-    - [x] clone cpu bus(= ppu, joypad)
+    - [x] clone cpu bus(= ppu, joypad) (just for debug final is with file)
     - [x] print them (debug)
     - [x] add load
-    - [ ] save them as is in binary or in json
-    - [ ] being able to open a savestate file
+    - [x] save them as binary
+    - [x] being able to open a savestate file
         - [-] add a if when opening to stop the emulator (don't need it since it's single threaded)
     - [x] toast on save and load
 

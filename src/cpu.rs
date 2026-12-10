@@ -1,4 +1,5 @@
 use crate::bus::Bus;
+use crate::state::Reader;
 
 const FLAG_Z: u8 = 1 << 7;
 const FLAG_N: u8 = 1 << 6;
@@ -338,6 +339,31 @@ impl Cpu {
         self.set_flag_h((a & 0x0F) < (value & 0x0F) + c);
         self.set_flag_c((a as u16) < value as u16 + c as u16);
         self.a = result;
+    }
+
+    pub fn save_state(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&[
+            self.a, self.f, self.b, self.c, self.d, self.e, self.h, self.l,
+        ]);
+        out.extend_from_slice(&self.pc.to_le_bytes());
+        out.extend_from_slice(&self.sp.to_le_bytes());
+        out.extend_from_slice(&[self.ime as u8, self.ime_pending as u8, self.halted as u8]);
+    }
+
+    pub fn load_state(&mut self, r: &mut Reader) {
+        self.a = r.u8();
+        self.f = r.u8();
+        self.b = r.u8();
+        self.c = r.u8();
+        self.d = r.u8();
+        self.e = r.u8();
+        self.h = r.u8();
+        self.l = r.u8();
+        self.pc = r.u16();
+        self.sp = r.u16();
+        self.ime = r.bool();
+        self.ime_pending = r.bool();
+        self.halted = r.bool();
     }
 }
 

@@ -3,6 +3,7 @@ use std::io::{self, Write};
 use crate::cartridge::Cartridge;
 use crate::joypad::Joypad;
 use crate::ppu::Ppu;
+use crate::state::Reader;
 
 #[derive(Clone, Debug)]
 pub struct Bus {
@@ -250,6 +251,39 @@ impl Bus {
     pub fn notify_oam_read_inc_at(&mut self, addr: u16, delay: u32) {
         self.ppu
             .on_oam_read_inc_dec(addr, delay as i32 - self.ticked as i32);
+    }
+
+    pub fn save_state(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.eram);
+        out.extend_from_slice(&self.wram);
+        out.extend_from_slice(&self.io);
+        out.extend_from_slice(&self.hram);
+        out.extend_from_slice(&[self.ie, self.sb, self.sc]);
+        out.extend_from_slice(&[self.rom_bank, self.bank2, self.mode, self.ram_enabled as u8]);
+        out.extend_from_slice(&self.div_counter.to_le_bytes());
+        out.extend_from_slice(&self.ticked.to_le_bytes());
+        out.extend_from_slice(&self.accesses.to_le_bytes());
+        self.ppu.save_state(out);
+        self.joypad.save_state(out);
+    }
+
+    pub fn load_state(&mut self, r: &mut Reader) {
+        r.fill(&mut self.eram);
+        r.fill(&mut self.wram);
+        r.fill(&mut self.io);
+        r.fill(&mut self.hram);
+        self.ie = r.u8();
+        self.sb = r.u8();
+        self.sc = r.u8();
+        self.rom_bank = r.u8();
+        self.bank2 = r.u8();
+        self.mode = r.u8();
+        self.ram_enabled = r.bool();
+        self.div_counter = r.u16();
+        self.ticked = r.u32();
+        self.accesses = r.u32();
+        self.ppu.load_state(r);
+        self.joypad.load_state(r);
     }
 }
 

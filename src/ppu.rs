@@ -1,4 +1,5 @@
 use crate::cpu::Cpu;
+use crate::state::Reader;
 use font8x8::{BASIC_FONTS, UnicodeFonts};
 
 pub const SCREEN_W: usize = 160;
@@ -721,6 +722,60 @@ impl Ppu {
         }
 
         self.apply_row_corruption(row, false);
+    }
+
+    pub fn save_state(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&[
+            self.lcdc,
+            self.stat,
+            self.scy,
+            self.scx,
+            self.ly,
+            self.lyc,
+            self.bgp,
+            self.obp0,
+            self.obp1,
+            self.wy,
+            self.wx,
+            self.win_line,
+            self.snap_scx,
+            self.snap_scy,
+            self.snap_wx,
+            self.snap_wy,
+            self.frame_ready as u8,
+            self.prev_stat_line as u8,
+            self.first_line_after_enable as u8,
+        ]);
+        out.extend_from_slice(&self.dots.to_le_bytes());
+        out.extend_from_slice(&self.vram);
+        out.extend_from_slice(&self.oam);
+        out.extend_from_slice(&self.framebuffer);
+    }
+
+    pub fn load_state(&mut self, r: &mut Reader) {
+        self.lcdc = r.u8();
+        self.stat = r.u8();
+        self.scy = r.u8();
+        self.scx = r.u8();
+        self.ly = r.u8();
+        self.lyc = r.u8();
+        self.bgp = r.u8();
+        self.obp0 = r.u8();
+        self.obp1 = r.u8();
+        self.wy = r.u8();
+        self.wx = r.u8();
+        self.win_line = r.u8();
+        self.snap_scx = r.u8();
+        self.snap_scy = r.u8();
+        self.snap_wx = r.u8();
+        self.snap_wy = r.u8();
+        self.frame_ready = r.bool();
+        self.prev_stat_line = r.bool();
+        self.first_line_after_enable = r.bool();
+        self.dots = r.u32();
+        r.fill(&mut self.vram);
+        r.fill(&mut self.oam);
+        r.fill(&mut self.framebuffer);
     }
 }
 

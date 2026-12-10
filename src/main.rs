@@ -3,8 +3,9 @@ use std::{env, fs, path::Path, process};
 use crocoboy::{
     bus::Bus,
     cartridge::Cartridge,
-    cpu::Cpu,
+    cpu::{self, Cpu},
     ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W},
+    state::Reader,
 };
 use font8x8::{BASIC_FONTS, UnicodeFonts};
 use minifb::{Key, Scale, Window, WindowOptions};
@@ -72,7 +73,7 @@ fn main() {
     let mut save_was_down = false;
     let mut load_was_down = false;
 
-    let mut save: Option<(Cpu, Bus)> = None;
+    let mut state_path = Path::new(&path).with_extension("gbstate");
 
     let mut toast_state: bool = true;
     let mut toast: Option<(String, u32)> = Some((shorten(&rom_name, 18), 180)); // Message, time (in frame, 120 = 2sec (at 60fps))
@@ -132,9 +133,13 @@ fn main() {
             super_key && (debug_window.is_key_down(Key::S) || window.is_key_down(Key::S));
 
         if save_down && !save_was_down {
-            save = Some((cpu.clone(), bus.clone()));
-            toast = Some(("Saved!".to_string(), 120)); // 2sec
-            eprintln!("Saved!"); // TODO: later remplace with a toast on main window
+            match save_to_file(&state_path, &cpu, &bus) {
+                Ok(()) => toast = Some(("Saved!".to_string(), 120)),
+                Err(e) => {
+                    eprintln!("{e}");
+                    toast = Some(("Save failed".to_string(), 120));
+                }
+            }
         }
         save_was_down = save_down;
 
@@ -142,14 +147,12 @@ fn main() {
             super_key && (debug_window.is_key_down(Key::L) || window.is_key_down(Key::L));
 
         if load_down && !load_was_down {
-            if let Some((c, b)) = &save {
-                cpu = c.clone();
-                bus = b.clone();
-                toast = Some(("Loaded!".to_string(), 120)); // 2sec
-                eprintln!("Loaded!") // TODO: later remplace with a toast on main window
-            } else {
-                toast = Some(("No saved state!".to_string(), 120)); // 2sec
-                eprintln!("No saved state!") // TODO: later remplace with a toast on main window
+            match load_from_file(&state_path, &mut cpu, &mut bus) {
+                Ok(()) => toast = Some(("Loaded!".to_string(), 120)),
+                Err(e) => {
+                    eprintln!("{e}");
+                    toast = Some(("No saved file!".to_string(), 120));
+                }
             }
         }
         load_was_down = load_down;
@@ -255,6 +258,29 @@ fn shorten(s: &str, max: usize) -> String {
         let head: String = s.chars().take(max.saturating_sub(3)).collect();
         format!("{head}...")
     }
+}
+
+fn save_to_file(path: &Path, cpu: &Cpu, bus: &Bus) -> std::io::Result<()> {
+    let mut data = Vec::new();
+    cpu.save_state(&mut data);
+    bus.save_state(&mut data);
+    fs::write(path, data)
+}
+
+fn load_from_file(path: &Path, cpu: &mut Cpu, bus: &mut Bus) -> Result<(), String> {
+    let data = fs::read(path).map_err(|e| e.to_string())?;
+
+    let mut expected = Vec::new();
+    cpu.save_state(&mut expected);
+    bus.save_state(&mut expected);
+    if data.len() != expected.len() {
+        return Err("Bad state file".into());
+    }
+
+    let mut r = Reader::new(&data);
+    cpu.load_state(&mut r);
+    bus.load_state(&mut r);
+    Ok(())
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {
