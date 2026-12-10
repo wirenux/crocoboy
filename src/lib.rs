@@ -4,3 +4,4 @@ pub mod cpu;
 pub mod joypad;
 pub mod opcode;
 pub mod ppu;
+pub mod state;
