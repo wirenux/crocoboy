@@ -1,4 +1,8 @@
-use std::{env, fs, path::Path, process};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process,
+};
 
 use crocoboy::{
     bus::Bus,
@@ -30,22 +34,27 @@ const ART: &str = r##" _____________
 
 const W: usize = 16;
 
+const MENU_ROM: &[u8] = include_bytes!("../assets/menu.gb");
+
 fn main() {
-    let Some(path) = env::args().nth(1) else {
-        eprintln!("Usage: crocoboy <rom.gb>");
-        process::exit(1);
+    let arg = env::args().nth(1);
+
+    let rom = match &arg {
+        Some(p) => fs::read(p).unwrap_or_else(|e| {
+            eprintln!("Can't read {p}: {e}");
+            process::exit(1)
+        }),
+        None => MENU_ROM.to_vec(),
     };
 
-    let rom = fs::read(&path).unwrap_or_else(|e| {
-        eprintln!("Can't read {path}: {e}");
-        process::exit(1)
-    });
-
-    let rom_name = Path::new(&path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("Unknown")
-        .to_string();
+    let rom_name = match &arg {
+        Some(p) => Path::new(p)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("Unknown")
+            .to_string(),
+        None => "Menu".to_string(),
+    };
 
     let cart = Cartridge::new(rom).unwrap_or_else(|e| {
         eprintln!("{e}");
@@ -90,11 +99,17 @@ fn main() {
     let mut m_was_down = false;
     let mut save_was_down = false;
     let mut load_was_down = false;
+    let mut open_was_down = false;
 
-    let mut state_path = Path::new(&path).with_extension("gbstate");
+    let mut state_path: Option<PathBuf> =
+        arg.as_ref().map(|p| Path::new(p).with_extension("gbstate"));
 
     let mut toast_state: bool = true;
-    let mut toast: Option<(String, u32)> = Some((shorten(&rom_name, 18), 180)); // Message, time (in frame, 120 = 2sec (at 60fps))
+    let mut toast: Option<(String, u32)> = if arg.is_none() {
+        Some(("Cmd+O: open a ROM".to_string(), 240)) // TODO: remove this when menu rom is done
+    } else {
+        Some((shorten(&rom_name, 18), 180))
+    }; // Message, time (in frame, 120 = 2sec (at 60fps))
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let mut dpad = 0u8;
@@ -151,12 +166,16 @@ fn main() {
             super_key && (debug_window.is_key_down(Key::S) || window.is_key_down(Key::S));
 
         if save_down && !save_was_down {
-            match save_to_file(&state_path, &cpu, &bus) {
-                Ok(()) => toast = Some(("Saved!".to_string(), 120)),
-                Err(e) => {
-                    eprintln!("{e}");
-                    toast = Some(("Save failed".to_string(), 120));
+            if let Some(sp) = &state_path {
+                match save_to_file(sp, &cpu, &bus) {
+                    Ok(()) => toast = Some(("Saved!".to_string(), 120)),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        toast = Some(("Save failed".to_string(), 120));
+                    }
                 }
+            } else {
+                toast = Some(("No ROM loaded".to_string(), 120));
             }
         }
         save_was_down = save_down;
@@ -165,15 +184,55 @@ fn main() {
             super_key && (debug_window.is_key_down(Key::L) || window.is_key_down(Key::L));
 
         if load_down && !load_was_down {
-            match load_from_file(&state_path, &mut cpu, &mut bus) {
-                Ok(()) => toast = Some(("Loaded!".to_string(), 120)),
-                Err(e) => {
-                    eprintln!("{e}");
-                    toast = Some(("No saved file!".to_string(), 120));
+            if let Some(sp) = &state_path {
+                match load_from_file(sp, &mut cpu, &mut bus) {
+                    Ok(()) => toast = Some(("Loaded!".to_string(), 120)),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        toast = Some(("No saved state!".to_string(), 120));
+                    }
                 }
+            } else {
+                toast = Some(("No ROM loaded".to_string(), 120));
             }
         }
         load_was_down = load_down;
+
+        let open_down =
+            super_key && (debug_window.is_key_down(Key::O) || window.is_key_down(Key::O));
+
+        if open_down && !open_was_down {
+            let picked = rfd::FileDialog::new()
+                .add_filter("Game Boy ROM", &["gb", "gbc"])
+                .pick_file();
+
+            if let Some(p) = picked {
+                match load_cart(&p) {
+                    Ok(cart) => {
+                        let name = p
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("Unknown")
+                            .to_string();
+                        window.set_title(&format!(
+                            "CrocoBoy - {} ({})",
+                            cart.title(),
+                            mbc_name(cart.cartridge_type())
+                        ));
+                        state_path = Some(p.with_extension("state"));
+                        bus = Bus::new(cart);
+                        cpu = Cpu::new();
+                        toast = Some((shorten(&name, 18), 180));
+                    }
+                    Err(e) => {
+                        eprintln!("{e}");
+                        toast = Some(("Can't open ROM".to_string(), 120));
+                    }
+                }
+            }
+        }
+
+        open_was_down = open_down;
 
         if debug_window.is_open() {
             let map_name = if show_9c00 { "9C00" } else { "9800" };
@@ -313,6 +372,11 @@ fn header() -> Vec<u8> {
         h.resize(h.len() + W.saturating_sub(line.len()), b' ');
     }
     h
+}
+
+fn load_cart(path: &Path) -> Result<Cartridge, String> {
+    let rom = fs::read(path).map_err(|e| format!("Can't read {}: {e}", path.display()))?;
+    Cartridge::new(rom).map_err(|e| e.to_string())
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {

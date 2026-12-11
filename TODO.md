@@ -103,6 +103,7 @@
 - [~] add vsync for old pc
 
 - [ ] create a gb rom that act as a home menu saying that we should so cmd+o to open a file
+    - [x] when no args are the menu.gb rom is running
     - [ ] add the text
     - [ ] add the logo
     - [ ] add a info menu when pressing the Select button
@@ -133,6 +134,8 @@
 
 - [ ] add an FPS counter in debug window
 
+- [ ] once mbc5 is added test gbc gb compatible game (like link's awakening)
+
 - [ ] (BEFORE LAST) create an icon (maybe just the gameboy pixel art from DMGTile)
 
 - [ ] (LAST) add a `.md` file to show progress of the emulator with date end screenshots
@@ -161,6 +164,8 @@ fun fact: used link cxable to get cpu test result because i didn't have a screen
 add legal warning or something like that to talk about roms, boot roms, etc...
 
 say that the `.gbstate` file is stored where the rom is stored
+
+`menu.gb` rom is in `assets/`
 
 ressources used: (maybe add a ressources.md file)
 
