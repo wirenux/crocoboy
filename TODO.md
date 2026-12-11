@@ -108,7 +108,7 @@
     - [ ] add the logo
     - [ ] add a info menu when pressing the Select button
 
-- [ ] file dialog to open a rom (with super/cmd+o)
+- [x] file dialog to open a rom (with super/cmd+o)
 
 - [ ] add APU (before: step to write)
     - [ ] import `cpal` and `ringbuf`
