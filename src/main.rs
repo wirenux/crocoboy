@@ -12,6 +12,24 @@ use minifb::{Key, Scale, Window, WindowOptions};
 
 const SHADES: [u32; 4] = [0xE0F8D0, 0x88C070, 0x346856, 0x081820];
 
+const ART: &str = r##" _____________
+| _"_________ |
+||.---------.||
+|||         |||
+|||         |||
+|||         |||
+||'---------'/|
+| """"""""""` |
+| ||  ^^^  () |
+|[  ]    ()   |
+| ||          |
+|     _ _     |
+|          :::|
+|         .::'/
+'""""""""""""`"##;
+
+const W: usize = 16;
+
 fn main() {
     let Some(path) = env::args().nth(1) else {
         eprintln!("Usage: crocoboy <rom.gb>");
@@ -261,7 +279,7 @@ fn shorten(s: &str, max: usize) -> String {
 }
 
 fn save_to_file(path: &Path, cpu: &Cpu, bus: &Bus) -> std::io::Result<()> {
-    let mut data = Vec::new();
+    let mut data = header();
     cpu.save_state(&mut data);
     bus.save_state(&mut data);
     fs::write(path, data)
@@ -269,18 +287,32 @@ fn save_to_file(path: &Path, cpu: &Cpu, bus: &Bus) -> std::io::Result<()> {
 
 fn load_from_file(path: &Path, cpu: &mut Cpu, bus: &mut Bus) -> Result<(), String> {
     let data = fs::read(path).map_err(|e| e.to_string())?;
+    let skip = header().len();
 
     let mut expected = Vec::new();
     cpu.save_state(&mut expected);
     bus.save_state(&mut expected);
-    if data.len() != expected.len() {
+    if data.len() != skip + expected.len() {
         return Err("Bad state file".into());
     }
 
-    let mut r = Reader::new(&data);
+    let mut r = Reader::new(&data[skip..]);
     cpu.load_state(&mut r);
     bus.load_state(&mut r);
     Ok(())
+}
+
+fn header() -> Vec<u8> {
+    let mut h = Vec::new();
+    for line in ART
+        .lines()
+        .chain([concat!("CrocoBoy-V", env!("CARGO_PKG_VERSION"))])
+    {
+        debug_assert!(line.len() <= W, "art line is to long: {line}");
+        h.extend_from_slice(line.as_bytes());
+        h.resize(h.len() + W.saturating_sub(line.len()), b' ');
+    }
+    h
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {

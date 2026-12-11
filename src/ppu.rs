@@ -749,7 +749,6 @@ impl Ppu {
         out.extend_from_slice(&self.dots.to_le_bytes());
         out.extend_from_slice(&self.vram);
         out.extend_from_slice(&self.oam);
-        out.extend_from_slice(&self.framebuffer);
     }
 
     pub fn load_state(&mut self, r: &mut Reader) {
@@ -775,7 +774,6 @@ impl Ppu {
         self.dots = r.u32();
         r.fill(&mut self.vram);
         r.fill(&mut self.oam);
-        r.fill(&mut self.framebuffer);
     }
 }
 

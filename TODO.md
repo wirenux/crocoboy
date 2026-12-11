@@ -93,12 +93,19 @@
     - [x] being able to open a savestate file
         - [-] add a if when opening to stop the emulator (don't need it since it's single threaded)
     - [x] toast on save and load
+    - [x] remove the framebuffer from the save (doesn't really change anything)
+    - [x] make the save file < 32KiB
 
 - [x] add a toast (on main window)
     - [-] on a different thread (don't need it)
     - [x] Toast with name of the rom at start
 
 - [~] add vsync for old pc
+
+- [ ] create a gb rom that act as a home menu saying that we should so cmd+o to open a file
+    - [ ] add the text
+    - [ ] add the logo
+    - [ ] add a info menu when pressing the Select button
 
 - [ ] file dialog to open a rom (with super/cmd+o)
 
@@ -116,6 +123,7 @@
 - [ ] (maybe V1.1 or not idk) LINK cable support over LAN (tcp or udp)
 
 - [ ] add prefix in `.gbstate` with magic byte / signature / info (containing `CROCOBOY-VX.X`)
+    - [ ] also add a ascii art of a gameboy
 
 - [ ] add a `are you sure you want to quit ?` with a yes/no alert
 
