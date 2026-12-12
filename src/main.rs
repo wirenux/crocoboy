@@ -37,7 +37,35 @@ const W: usize = 16;
 const MENU_ROM: &[u8] = include_bytes!("../assets/menu.gb");
 
 fn main() {
-    let arg = env::args().nth(1);
+    let args: Vec<String> = env::args().skip(1).collect();
+    let headless = args.iter().any(|a| a == "--headless");
+    let max_frames = args
+        .iter()
+        .position(|a| a == "--frames")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse().ok());
+
+    let arg: Option<String> = {
+        let mut it = args.iter();
+        let mut found = None;
+        while let Some(a) = it.next() {
+            if a == "--frames" {
+                it.next();
+                continue;
+            }
+            if a.starts_with("--") {
+                continue;
+            }
+            found = Some(a.clone());
+            break;
+        }
+        found
+    };
+
+    if headless && arg.is_none() {
+        eprintln!("Usage: crocoboy --headless <rom.gb> [--frames N]");
+        process::exit(1);
+    }
 
     let rom = match &arg {
         Some(p) => fs::read(p).unwrap_or_else(|e| {
@@ -67,29 +95,39 @@ fn main() {
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
 
-    let mut debug_window = Window::new(
-        "CrocoBoy - VRAM Viewer",
-        DEBUG_W,
-        DEBUG_H,
-        WindowOptions {
-            scale: Scale::X2,
-            ..WindowOptions::default()
-        },
-    )
-    .expect("Can't open window");
+    let mut debug_window = if headless {
+        None
+    } else {
+        Some(
+            Window::new(
+                "CrocoBoy - VRAM Viewer",
+                DEBUG_W,
+                DEBUG_H,
+                WindowOptions {
+                    scale: Scale::X2,
+                    ..WindowOptions::default()
+                },
+            )
+            .expect("Can't open window"),
+        )
+    };
 
-    let mut window = Window::new(
-        &window_title,
-        SCREEN_W,
-        SCREEN_H,
-        WindowOptions {
-            scale: Scale::X4,
-            ..WindowOptions::default()
-        },
-    )
-    .expect("Can't open window");
-
-    window.set_target_fps(60);
+    let mut window = if headless {
+        None
+    } else {
+        let mut w = Window::new(
+            &window_title,
+            SCREEN_W,
+            SCREEN_H,
+            WindowOptions {
+                scale: Scale::X4,
+                ..WindowOptions::default()
+            },
+        )
+        .expect("Can't open window");
+        w.set_target_fps(60);
+        Some(w)
+    };
 
     let mut pixels = vec![0u32; SCREEN_W * SCREEN_H];
 
@@ -111,157 +149,181 @@ fn main() {
         Some((shorten(&rom_name, 18), 180))
     }; // Message, time (in frame, 120 = 2sec (at 60fps))
 
-    while window.is_open() && !window.is_key_down(Key::Escape) {
-        let mut dpad = 0u8;
-        if window.is_key_down(Key::Right) {
-            dpad |= 1 << 0;
-        }
-        if window.is_key_down(Key::Left) {
-            dpad |= 1 << 1;
-        }
-        if window.is_key_down(Key::Up) {
-            dpad |= 1 << 2;
-        }
-        if window.is_key_down(Key::Down) {
-            dpad |= 1 << 3;
-        }
+    let mut frames_run = 0u32;
 
-        let mut buttons = 0u8;
-        if window.is_key_down(Key::X) {
-            buttons |= 1 << 0;
-        } // A
-        if window.is_key_down(Key::Z) {
-            buttons |= 1 << 1;
-        } // B
-        if window.is_key_down(Key::RightShift) {
-            buttons |= 1 << 2;
-        } // Select
-        if window.is_key_down(Key::Enter) {
-            buttons |= 1 << 3;
-        } // Start
-
-        if bus.joypad.set_state(dpad, buttons) {
-            bus.request_interrupt(4);
-        }
-
-        let mut elapsed = 0;
-        while !bus.ppu.frame_ready && elapsed < 70_224 {
-            let cycles = cpu.step(&mut bus);
-            bus.tick(cycles);
-            elapsed += cycles;
-        }
-        bus.ppu.frame_ready = false;
-
-        let super_key = (debug_window.is_key_down(Key::LeftSuper)
-            || debug_window.is_key_down(Key::RightSuper))
-            || (window.is_key_down(Key::LeftSuper) || window.is_key_down(Key::RightSuper));
-
-        let m_down = debug_window.is_key_down(Key::M) || window.is_key_down(Key::M);
-        if m_down && !m_was_down {
-            show_9c00 = !show_9c00;
-        }
-        m_was_down = m_down;
-
-        let save_down =
-            super_key && (debug_window.is_key_down(Key::S) || window.is_key_down(Key::S));
-
-        if save_down && !save_was_down {
-            if let Some(sp) = &state_path {
-                match save_to_file(sp, &cpu, &bus) {
-                    Ok(()) => toast = Some(("Saved!".to_string(), 120)),
-                    Err(e) => {
-                        eprintln!("{e}");
-                        toast = Some(("Save failed".to_string(), 120));
-                    }
-                }
-            } else {
-                toast = Some(("No ROM loaded".to_string(), 120));
-            }
-        }
-        save_was_down = save_down;
-
-        let load_down =
-            super_key && (debug_window.is_key_down(Key::L) || window.is_key_down(Key::L));
-
-        if load_down && !load_was_down {
-            if let Some(sp) = &state_path {
-                match load_from_file(sp, &mut cpu, &mut bus) {
-                    Ok(()) => toast = Some(("Loaded!".to_string(), 120)),
-                    Err(e) => {
-                        eprintln!("{e}");
-                        toast = Some(("No saved state!".to_string(), 120));
-                    }
-                }
-            } else {
-                toast = Some(("No ROM loaded".to_string(), 120));
-            }
-        }
-        load_was_down = load_down;
-
-        let open_down =
-            super_key && (debug_window.is_key_down(Key::O) || window.is_key_down(Key::O));
-
-        if open_down && !open_was_down {
-            let picked = rfd::FileDialog::new()
-                .add_filter("Game Boy ROM", &["gb", "gbc"])
-                .pick_file();
-
-            if let Some(p) = picked {
-                match load_cart(&p) {
-                    Ok(cart) => {
-                        let name = p
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("Unknown")
-                            .to_string();
-                        window.set_title(&format!(
-                            "CrocoBoy - {} ({})",
-                            cart.title(),
-                            mbc_name(cart.cartridge_type())
-                        ));
-                        state_path = Some(p.with_extension("state"));
-                        bus = Bus::new(cart);
-                        cpu = Cpu::new();
-                        toast = Some((shorten(&name, 18), 180));
-                    }
-                    Err(e) => {
-                        eprintln!("{e}");
-                        toast = Some(("Can't open ROM".to_string(), 120));
-                    }
-                }
+    loop {
+        if let Some(w) = &window {
+            if !w.is_open() || w.is_key_down(Key::Escape) {
+                break;
             }
         }
 
-        open_was_down = open_down;
+        let frozen = max_frames.is_some_and(|m| frames_run >= m);
+        if frozen && headless {
+            break;
+        }
 
-        if debug_window.is_open() {
-            let map_name = if show_9c00 { "9C00" } else { "9800" };
-            debug_window.set_title(&format!("CrocoBoy - DEBUG (VRAM - 0x{map_name})",));
-            bus.ppu
-                .render_vram_debug(&mut debug_pixels, &SHADES, show_9c00, &cpu);
-            debug_window
-                .update_with_buffer(&debug_pixels, DEBUG_W, DEBUG_H)
+        if !frozen {
+            if let Some(w) = &window {
+                let mut dpad = 0u8;
+
+                if w.is_key_down(Key::Right) {
+                    dpad |= 1 << 0;
+                }
+                if w.is_key_down(Key::Left) {
+                    dpad |= 1 << 1;
+                }
+                if w.is_key_down(Key::Up) {
+                    dpad |= 1 << 2;
+                }
+                if w.is_key_down(Key::Down) {
+                    dpad |= 1 << 3;
+                }
+
+                let mut buttons = 0u8;
+                if w.is_key_down(Key::X) {
+                    buttons |= 1 << 0;
+                } // A
+                if w.is_key_down(Key::Z) {
+                    buttons |= 1 << 1;
+                } // B
+                if w.is_key_down(Key::RightShift) {
+                    buttons |= 1 << 2;
+                } // Select
+                if w.is_key_down(Key::Enter) {
+                    buttons |= 1 << 3;
+                } // Start
+
+                if bus.joypad.set_state(dpad, buttons) {
+                    bus.request_interrupt(4);
+                }
+            }
+
+            let mut elapsed = 0;
+            while !bus.ppu.frame_ready && elapsed < 70_224 {
+                let cycles = cpu.step(&mut bus);
+                bus.tick(cycles);
+                elapsed += cycles;
+            }
+            bus.ppu.frame_ready = false;
+
+            frames_run += 1;
+        }
+
+        if let (Some(window), Some(debug_window)) = (window.as_mut(), debug_window.as_mut()) {
+            let super_key = debug_window.is_key_down(Key::LeftSuper)
+                || debug_window.is_key_down(Key::RightSuper)
+                || window.is_key_down(Key::LeftSuper)
+                || window.is_key_down(Key::RightSuper);
+
+            let m_down = debug_window.is_key_down(Key::M) || window.is_key_down(Key::M);
+            if m_down && !m_was_down {
+                show_9c00 = !show_9c00;
+            }
+            m_was_down = m_down;
+
+            // Cmd+S: save state
+            let save_down =
+                super_key && (debug_window.is_key_down(Key::S) || window.is_key_down(Key::S));
+            if save_down && !save_was_down {
+                if let Some(sp) = &state_path {
+                    match save_to_file(sp, &cpu, &bus) {
+                        Ok(()) => toast = Some(("Saved!".to_string(), 120)),
+                        Err(e) => {
+                            eprintln!("{e}");
+                            toast = Some(("Save failed".to_string(), 120));
+                        }
+                    }
+                } else {
+                    toast = Some(("No ROM loaded".to_string(), 120));
+                }
+            }
+            save_was_down = save_down;
+
+            // Cmd+L: load state
+            let load_down =
+                super_key && (debug_window.is_key_down(Key::L) || window.is_key_down(Key::L));
+            if load_down && !load_was_down {
+                if let Some(sp) = &state_path {
+                    match load_from_file(sp, &mut cpu, &mut bus) {
+                        Ok(()) => toast = Some(("Loaded!".to_string(), 120)),
+                        Err(e) => {
+                            eprintln!("{e}");
+                            toast = Some(("No saved state!".to_string(), 120));
+                        }
+                    }
+                } else {
+                    toast = Some(("No ROM loaded".to_string(), 120));
+                }
+            }
+            load_was_down = load_down;
+
+            // Cmd+O: open a ROM
+            let open_down =
+                super_key && (debug_window.is_key_down(Key::O) || window.is_key_down(Key::O));
+            if open_down && !open_was_down {
+                let picked = rfd::FileDialog::new()
+                    .add_filter("Game Boy ROM", &["gb", "gbc"])
+                    .pick_file();
+
+                if let Some(p) = picked {
+                    match load_cart(&p) {
+                        Ok(cart) => {
+                            let name = p
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("Unknown")
+                                .to_string();
+                            window.set_title(&format!(
+                                "CrocoBoy - {} ({})",
+                                cart.title(),
+                                mbc_name(cart.cartridge_type())
+                            ));
+                            state_path = Some(p.with_extension("gbstate"));
+                            bus = Bus::new(cart);
+                            cpu = Cpu::new();
+                            toast = Some((shorten(&name, 18), 180));
+                        }
+                        Err(e) => {
+                            eprintln!("{e}");
+                            toast = Some(("Can't open ROM".to_string(), 120));
+                        }
+                    }
+                }
+            }
+            open_was_down = open_down;
+
+            // debug window
+            if debug_window.is_open() {
+                let map_name = if show_9c00 { "9C00" } else { "9800" };
+                debug_window.set_title(&format!("CrocoBoy - DEBUG (VRAM - 0x{map_name})"));
+                bus.ppu
+                    .render_vram_debug(&mut debug_pixels, &SHADES, show_9c00, &cpu);
+                debug_window
+                    .update_with_buffer(&debug_pixels, DEBUG_W, DEBUG_H)
+                    .unwrap();
+            }
+
+            // main screen
+            for (dst, &shade) in pixels.iter_mut().zip(bus.ppu.framebuffer.iter()) {
+                *dst = SHADES[shade as usize];
+            }
+
+            // toast
+            if let Some((msg, frames)) = &mut toast {
+                draw_toast(&mut pixels, msg);
+                *frames -= 1;
+            }
+            if matches!(toast, Some((_, 0))) {
+                toast = None;
+            }
+
+            window
+                .update_with_buffer(&pixels, SCREEN_W, SCREEN_H)
                 .unwrap();
         }
-
-        for (dst, &shade) in pixels.iter_mut().zip(bus.ppu.framebuffer.iter()) {
-            *dst = SHADES[shade as usize];
-        }
-
-        if let Some((msg, frames)) = &mut toast {
-            draw_toast(&mut pixels, msg);
-            *frames -= 1;
-        }
-        if matches!(toast, Some((_, 0))) {
-            toast = None;
-        }
-
-        window
-            .update_with_buffer(&pixels, SCREEN_W, SCREEN_H)
-            .unwrap()
     }
 }
-
 fn plot_pixel(buf: &mut [u32], x: isize, y: isize, color: u32) {
     if x >= 0 && x < SCREEN_W as isize && y >= 0 && y < SCREEN_H as isize {
         buf[y as usize * SCREEN_W + x as usize] = color;

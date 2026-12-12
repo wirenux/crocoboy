@@ -115,7 +115,9 @@
 
 - [ ] support controller (with `gilrs`)
 
-- [ ] add `--headless` flag to not create the window
+- [x] add `--headless` flag to not create the window
+
+- [x] add `--frames XX` flag to stop the emulator at frame `XX`
 
 - [ ] add BOOT ROM support (don't include the real one but let the user do so)
 
