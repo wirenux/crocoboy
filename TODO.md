@@ -125,8 +125,8 @@
 
 - [ ] (maybe V1.1 or not idk) LINK cable support over LAN (tcp or udp)
 
-- [ ] add prefix in `.gbstate` with magic byte / signature / info (containing `CROCOBOY-VX.X`)
-    - [ ] also add a ascii art of a gameboy
+- [x] add prefix in `.gbstate` with magic byte / signature / info (containing `CROCOBOY-VX.X`)
+    - [x] also add a ascii art of a gameboy
 
 - [ ] add a `are you sure you want to quit ?` with a yes/no alert
 
