@@ -197,11 +197,19 @@ KEYS:
     let mut fps_frames = 0u32;
     let mut fps = 0u32;
 
+    let mut esc_was_down = false;
+
     loop {
         if let Some(w) = &window {
-            if !w.is_open() || w.is_key_down(Key::Escape) {
+            if !w.is_open() {
                 break;
             }
+
+            let esc_down = w.is_key_down(Key::Escape);
+            if esc_down && !esc_was_down && confirm_quit() {
+                break;
+            }
+            esc_was_down = esc_down;
         }
 
         let frozen = max_frames.is_some_and(|m| frames_run >= m);
@@ -553,6 +561,16 @@ fn header() -> Vec<u8> {
 fn load_cart(path: &Path) -> Result<Cartridge, String> {
     let rom = fs::read(path).map_err(|e| format!("Can't read {}: {e}", path.display()))?;
     Cartridge::new(rom).map_err(|e| e.to_string())
+}
+
+fn confirm_quit() -> bool {
+    rfd::MessageDialog::new()
+        .set_title("CrocoBoy")
+        .set_description("Are you sure you want to quit?")
+        .set_level(rfd::MessageLevel::Warning)
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show()
+        == rfd::MessageDialogResult::Yes
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {

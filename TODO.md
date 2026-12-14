@@ -128,7 +128,7 @@
 - [x] add prefix in `.gbstate` with magic byte / signature / info (containing `CROCOBOY-VX.X`)
     - [x] also add a ascii art of a gameboy
 
-- [ ] add a `are you sure you want to quit ?` with a yes/no alert
+- [x] add a `are you sure you want to quit ?` with a yes/no alert
 
 - [ ] add an RTC implementation
 
