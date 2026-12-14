@@ -134,9 +134,15 @@
 
 - [ ] add `--help` flag for control and info about the emulator
 
-- [ ] add an FPS counter in debug window
+- [x] add an FPS counter in debug window
 
 - [ ] once mbc5 is added test gbc gb compatible game (like link's awakening)
+
+- [ ] being able to change PC position
+
+- [x] remove the fps limiter (from mini_fb) and build one
+
+- [ ] create the debug window only when `--debug`
 
 - [ ] (BEFORE LAST) create an icon (maybe just the gameboy pixel art from DMGTile)
 

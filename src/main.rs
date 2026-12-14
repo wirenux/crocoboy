@@ -2,6 +2,7 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
     process,
+    time::{Duration, Instant},
 };
 
 use crocoboy::{
@@ -125,7 +126,6 @@ fn main() {
             },
         )
         .expect("Can't open window");
-        w.set_target_fps(60);
         Some(w)
     };
 
@@ -149,7 +149,13 @@ fn main() {
         Some((shorten(&rom_name, 18), 180))
     }; // Message, time (in frame, 120 = 2sec (at 60fps))
 
+    let frame_time = Duration::from_secs_f64(70_224.0 / 4_194_304.0);
+    let mut next_frame = Instant::now();
+
     let mut frames_run = 0u32;
+    let mut fps_timer = Instant::now();
+    let mut fps_frames = 0u32;
+    let mut fps = 0u32;
 
     loop {
         if let Some(w) = &window {
@@ -293,12 +299,35 @@ fn main() {
             }
             open_was_down = open_down;
 
+            fps_frames += 1;
+            if fps_timer.elapsed() >= Duration::from_secs(1) {
+                fps = fps_frames;
+                fps_frames = 0;
+                fps_timer = Instant::now();
+            }
+
             // debug window
-            if debug_window.is_open() {
+            if debug_window.is_open() && frames_run % 4 == 0 {
                 let map_name = if show_9c00 { "9C00" } else { "9800" };
                 debug_window.set_title(&format!("CrocoBoy - DEBUG (VRAM - 0x{map_name})"));
                 bus.ppu
                     .render_vram_debug(&mut debug_pixels, &SHADES, show_9c00, &cpu);
+
+                let text = format!("{fps} FPS");
+                let box_w = text.len() * 8 + 6;
+                let x = DEBUG_W.saturating_sub(box_w);
+                draw_box(
+                    &mut debug_pixels,
+                    DEBUG_W,
+                    x,
+                    0,
+                    box_w,
+                    14,
+                    SHADES[3],
+                    SHADES[1],
+                );
+                draw_text(&mut debug_pixels, DEBUG_W, x + 3, 3, &text, 1, SHADES[0]);
+
                 debug_window
                     .update_with_buffer(&debug_pixels, DEBUG_W, DEBUG_H)
                     .unwrap();
@@ -322,15 +351,40 @@ fn main() {
                 .update_with_buffer(&pixels, SCREEN_W, SCREEN_H)
                 .unwrap();
         }
+        if !headless {
+            next_frame += frame_time;
+            let now = Instant::now();
+            if next_frame > now {
+                let wait = next_frame - now;
+                // sleep most of the wait, then spin for the last millisecond
+                if wait > Duration::from_millis(1) {
+                    std::thread::sleep(wait - Duration::from_millis(1));
+                }
+                while Instant::now() < next_frame {
+                    std::hint::spin_loop();
+                }
+            } else {
+                next_frame = now; // we're late: don't try to catch up
+            }
+        }
     }
 }
-fn plot_pixel(buf: &mut [u32], x: isize, y: isize, color: u32) {
-    if x >= 0 && x < SCREEN_W as isize && y >= 0 && y < SCREEN_H as isize {
-        buf[y as usize * SCREEN_W + x as usize] = color;
+fn plot_pixel(buf: &mut [u32], buf_w: usize, x: isize, y: isize, color: u32) {
+    let buf_h = buf.len() / buf_w;
+    if x >= 0 && (x as usize) < buf_w && y >= 0 && (y as usize) < buf_h {
+        buf[y as usize * buf_w + x as usize] = color;
     }
 }
 
-fn draw_text(buf: &mut [u32], x: usize, y: usize, text: &str, scale: usize, color: u32) {
+fn draw_text(
+    buf: &mut [u32],
+    buf_w: usize,
+    x: usize,
+    y: usize,
+    text: &str,
+    scale: usize,
+    color: u32,
+) {
     let scale = scale.max(1);
     let mut cursor_x = x;
 
@@ -343,7 +397,13 @@ fn draw_text(buf: &mut [u32], x: usize, y: usize, text: &str, scale: usize, colo
                         let py = y + row * scale;
                         for dy in 0..scale {
                             for dx in 0..scale {
-                                plot_pixel(buf, (px + dx) as isize, (py + dy) as isize, color);
+                                plot_pixel(
+                                    buf,
+                                    buf_w,
+                                    (px + dx) as isize,
+                                    (py + dy) as isize,
+                                    color,
+                                );
                             }
                         }
                     }
@@ -354,19 +414,28 @@ fn draw_text(buf: &mut [u32], x: usize, y: usize, text: &str, scale: usize, colo
     }
 }
 
-fn draw_rect(buf: &mut [u32], x: usize, y: usize, w: usize, h: usize, color: u32) {
+fn draw_rect(buf: &mut [u32], buf_w: usize, x: usize, y: usize, w: usize, h: usize, color: u32) {
     for dy in 0..h {
         for dx in 0..w {
-            plot_pixel(buf, (x + dx) as isize, (y + dy) as isize, color);
+            plot_pixel(buf, buf_w, (x + dx) as isize, (y + dy) as isize, color);
         }
     }
 }
 
-fn draw_box(buf: &mut [u32], x: usize, y: usize, w: usize, h: usize, fill: u32, border: u32) {
-    draw_rect(buf, x, y, w, h, border);
+fn draw_box(
+    buf: &mut [u32],
+    buf_w: usize,
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
+    fill: u32,
+    border: u32,
+) {
+    draw_rect(buf, buf_w, x, y, w, h, border);
 
     if w > 2 && h > 2 {
-        draw_rect(buf, x + 1, y + 1, w - 2, h - 2, fill);
+        draw_rect(buf, buf_w, x + 1, y + 1, w - 2, h - 2, fill);
     }
 }
 
@@ -379,6 +448,7 @@ fn draw_toast(buf: &mut [u32], msg: &str) {
 
     draw_box(
         buf,
+        SCREEN_W,
         x,
         y,
         text_w + pad * 2,
@@ -387,7 +457,7 @@ fn draw_toast(buf: &mut [u32], msg: &str) {
         SHADES[1],
     );
 
-    draw_text(buf, x + pad, y + pad, msg, scale, SHADES[0]);
+    draw_text(buf, SCREEN_W, x + pad, y + pad, msg, scale, SHADES[0]);
 }
 
 fn shorten(s: &str, max: usize) -> String {
