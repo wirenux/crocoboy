@@ -351,12 +351,12 @@ fn main() {
                 .update_with_buffer(&pixels, SCREEN_W, SCREEN_H)
                 .unwrap();
         }
+
         if !headless {
             next_frame += frame_time;
             let now = Instant::now();
             if next_frame > now {
                 let wait = next_frame - now;
-                // sleep most of the wait, then spin for the last millisecond
                 if wait > Duration::from_millis(1) {
                     std::thread::sleep(wait - Duration::from_millis(1));
                 }
@@ -364,7 +364,7 @@ fn main() {
                     std::hint::spin_loop();
                 }
             } else {
-                next_frame = now; // we're late: don't try to catch up
+                next_frame = now;
             }
         }
     }
