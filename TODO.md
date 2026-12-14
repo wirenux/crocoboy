@@ -132,7 +132,8 @@
 
 - [ ] add an RTC implementation
 
-- [ ] add `--help` flag for control and info about the emulator
+- [x] add `--help` flag for control and info about the emulator
+    - [x] add MOD_NAME to know if `Cmd` should be printed or `Ctrl`
 
 - [x] add an FPS counter in debug window
 
@@ -143,6 +144,10 @@
 - [x] remove the fps limiter (from mini_fb) and build one
 
 - [x] create the debug window only when `--debug`
+
+- [ ] add Super+R to reset the emulator (but keep the current ROM)
+
+- [ ] (LAST) update every keybinds in `--help`
 
 - [ ] (BEFORE LAST) create an icon (maybe just the gameboy pixel art from DMGTile)
 

@@ -35,13 +35,50 @@ const ART: &str = r##" _____________
 
 const W: usize = 16;
 
-const MENU_ROM: &[u8] = include_bytes!("../assets/menu.gb");
+const MENU_ROM: &[u8] = include_bytes!("../assets/menu.gb"); // TODO: maybe change when release with cargo and in final .exe / .app (maybe for included rom (like a .bin))
+
+const MOD_NAME: &str = if cfg!(target_os = "macos") {
+    "Cmd"
+} else {
+    "Ctrl"
+};
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
 
     let headless = args.iter().any(|a| a == "--headless");
     let debug_args = args.iter().any(|a| a == "--debug");
+
+    if args.iter().any(|a| a == "--help") {
+        println!(
+            "CrocoBoy {}, a Game Boy emulator
+
+USAGE:
+    crocoboy [ROM] [OPTIONS]
+
+ARGS:
+    [ROM]           Path to a .gb ROM (without it, the menu ROM starts)
+
+OPTIONS:
+    --debug         Open the VRAM viewer window
+    --headless      Run without windows (needs a ROM)
+    --frames <N>    Stop after N frames (freeze in window mode, exit in headless)
+    --help          Print this help
+
+KEYS:
+    Arrows          D-pad
+    X / Z           A / B
+    Enter           Start
+    Right Shift     Select
+    M               Switch VRAM map (9800 / 9C00) (only if `--debug` if there)
+    {m}+S / {m}+L   Save / load state
+    {m}+O           Open a ROM
+    Escape          Quit",
+            env!("CARGO_PKG_VERSION"),
+            m = MOD_NAME
+        );
+        process::exit(0);
+    }
 
     let max_frames = args
         .iter()
@@ -147,7 +184,7 @@ fn main() {
 
     let mut toast_state: bool = true;
     let mut toast: Option<(String, u32)> = if arg.is_none() {
-        Some(("Cmd+O: open a ROM".to_string(), 240)) // TODO: remove this when menu rom is done
+        Some(("{MOD_NAME}+O: open a ROM".to_string(), 240)) // TODO: remove this when menu rom is done
     } else {
         Some((shorten(&rom_name, 18), 180))
     }; // Message, time (in frame, 120 = 2sec (at 60fps))
@@ -224,7 +261,11 @@ fn main() {
                 window.is_key_down(k) || debug_window.as_ref().is_some_and(|d| d.is_key_down(k))
             };
 
-            let super_key = key_down(Key::LeftSuper) || key_down(Key::RightSuper);
+            let super_key = if cfg!(target_os = "macos") {
+                key_down(Key::LeftSuper) || key_down(Key::RightSuper)
+            } else {
+                key_down(Key::LeftCtrl) || key_down(Key::RightCtrl)
+            };
 
             let m_down = key_down(Key::M);
             if m_down && !m_was_down {
