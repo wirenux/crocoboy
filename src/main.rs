@@ -39,7 +39,10 @@ const MENU_ROM: &[u8] = include_bytes!("../assets/menu.gb");
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
+
     let headless = args.iter().any(|a| a == "--headless");
+    let debug_args = args.iter().any(|a| a == "--debug");
+
     let max_frames = args
         .iter()
         .position(|a| a == "--frames")
@@ -96,7 +99,7 @@ fn main() {
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
 
-    let mut debug_window = if headless {
+    let mut debug_window = if headless || !debug_args {
         None
     } else {
         Some(
@@ -216,21 +219,21 @@ fn main() {
             frames_run += 1;
         }
 
-        if let (Some(window), Some(debug_window)) = (window.as_mut(), debug_window.as_mut()) {
-            let super_key = debug_window.is_key_down(Key::LeftSuper)
-                || debug_window.is_key_down(Key::RightSuper)
-                || window.is_key_down(Key::LeftSuper)
-                || window.is_key_down(Key::RightSuper);
+        if let Some(window) = window.as_mut() {
+            let key_down = |k: Key| {
+                window.is_key_down(k) || debug_window.as_ref().is_some_and(|d| d.is_key_down(k))
+            };
 
-            let m_down = debug_window.is_key_down(Key::M) || window.is_key_down(Key::M);
+            let super_key = key_down(Key::LeftSuper) || key_down(Key::RightSuper);
+
+            let m_down = key_down(Key::M);
             if m_down && !m_was_down {
                 show_9c00 = !show_9c00;
             }
             m_was_down = m_down;
 
             // Cmd+S: save state
-            let save_down =
-                super_key && (debug_window.is_key_down(Key::S) || window.is_key_down(Key::S));
+            let save_down = super_key && key_down(Key::S);
             if save_down && !save_was_down {
                 if let Some(sp) = &state_path {
                     match save_to_file(sp, &cpu, &bus) {
@@ -247,8 +250,7 @@ fn main() {
             save_was_down = save_down;
 
             // Cmd+L: load state
-            let load_down =
-                super_key && (debug_window.is_key_down(Key::L) || window.is_key_down(Key::L));
+            let load_down = super_key && key_down(Key::L);
             if load_down && !load_was_down {
                 if let Some(sp) = &state_path {
                     match load_from_file(sp, &mut cpu, &mut bus) {
@@ -265,8 +267,7 @@ fn main() {
             load_was_down = load_down;
 
             // Cmd+O: open a ROM
-            let open_down =
-                super_key && (debug_window.is_key_down(Key::O) || window.is_key_down(Key::O));
+            let open_down = super_key && key_down(Key::O);
             if open_down && !open_was_down {
                 let picked = rfd::FileDialog::new()
                     .add_filter("Game Boy ROM", &["gb", "gbc"])
@@ -307,30 +308,32 @@ fn main() {
             }
 
             // debug window
-            if debug_window.is_open() && frames_run % 4 == 0 {
-                let map_name = if show_9c00 { "9C00" } else { "9800" };
-                debug_window.set_title(&format!("CrocoBoy - DEBUG (VRAM - 0x{map_name})"));
-                bus.ppu
-                    .render_vram_debug(&mut debug_pixels, &SHADES, show_9c00, &cpu);
+            if let Some(debug_window) = debug_window.as_mut() {
+                if debug_window.is_open() {
+                    let map_name = if show_9c00 { "9C00" } else { "9800" };
+                    debug_window.set_title(&format!("CrocoBoy - DEBUG (VRAM - 0x{map_name})"));
+                    bus.ppu
+                        .render_vram_debug(&mut debug_pixels, &SHADES, show_9c00, &cpu);
 
-                let text = format!("{fps} FPS");
-                let box_w = text.len() * 8 + 6;
-                let x = DEBUG_W.saturating_sub(box_w);
-                draw_box(
-                    &mut debug_pixels,
-                    DEBUG_W,
-                    x,
-                    0,
-                    box_w,
-                    14,
-                    SHADES[3],
-                    SHADES[1],
-                );
-                draw_text(&mut debug_pixels, DEBUG_W, x + 3, 3, &text, 1, SHADES[0]);
+                    let text = format!("{fps} FPS");
+                    let box_w = text.len() * 8 + 6;
+                    let x = DEBUG_W.saturating_sub(box_w);
+                    draw_box(
+                        &mut debug_pixels,
+                        DEBUG_W,
+                        x,
+                        0,
+                        box_w,
+                        14,
+                        SHADES[3],
+                        SHADES[1],
+                    );
+                    draw_text(&mut debug_pixels, DEBUG_W, x + 3, 3, &text, 1, SHADES[0]);
 
-                debug_window
-                    .update_with_buffer(&debug_pixels, DEBUG_W, DEBUG_H)
-                    .unwrap();
+                    debug_window
+                        .update_with_buffer(&debug_pixels, DEBUG_W, DEBUG_H)
+                        .unwrap();
+                }
             }
 
             // main screen

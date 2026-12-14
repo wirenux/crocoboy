@@ -142,7 +142,7 @@
 
 - [x] remove the fps limiter (from mini_fb) and build one
 
-- [ ] create the debug window only when `--debug`
+- [x] create the debug window only when `--debug`
 
 - [ ] (BEFORE LAST) create an icon (maybe just the gameboy pixel art from DMGTile)
 
