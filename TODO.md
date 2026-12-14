@@ -171,6 +171,8 @@ fun fact: used link cxable to get cpu test result because i didn't have a screen
 
 add legal warning or something like that to talk about roms, boot roms, etc...
 
+debug window with `--debug`
+
 say that the `.gbstate` file is stored where the rom is stored
 
 `menu.gb` rom is in `assets/`
