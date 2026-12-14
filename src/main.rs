@@ -179,6 +179,9 @@ KEYS:
     let mut load_was_down = false;
     let mut open_was_down = false;
 
+    let mut turbo = false;
+    let mut t_was_down = false;
+
     let mut state_path: Option<PathBuf> =
         arg.as_ref().map(|p| Path::new(p).with_extension("gbstate"));
 
@@ -280,6 +283,20 @@ KEYS:
                 show_9c00 = !show_9c00;
             }
             m_was_down = m_down;
+
+            let t_down = key_down(Key::T);
+            if t_down && !t_was_down {
+                turbo = !turbo;
+                toast = Some((
+                    if turbo {
+                        "Turbo ON".to_string()
+                    } else {
+                        "Turbo OFF".to_string()
+                    },
+                    120,
+                ));
+            }
+            t_was_down = t_down;
 
             // Cmd+S: save state
             let save_down = super_key && key_down(Key::S);
@@ -404,7 +421,7 @@ KEYS:
                 .unwrap();
         }
 
-        if !headless {
+        if !headless && !turbo {
             next_frame += frame_time;
             let now = Instant::now();
             if next_frame > now {
@@ -418,6 +435,8 @@ KEYS:
             } else {
                 next_frame = now;
             }
+        } else if turbo {
+            next_frame = Instant::now();
         }
     }
 }

@@ -121,7 +121,7 @@
 
 - [ ] add BOOT ROM support (don't include the real one but let the user do so)
 
-- [ ] turbo mode
+- [x] turbo mode (only work if fps is lower than Hz from the screen)
 
 - [ ] (maybe V1.1 or not idk) LINK cable support over LAN (tcp or udp)
 
