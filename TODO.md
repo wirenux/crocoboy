@@ -20,10 +20,10 @@
 - [ ] add banking
     - [x] No MBC (32 KiB rom only)
     - [x] MBC1
-    - [ ] MBC2
+    - [x] MBC2
     - [ ] MBC3
     - [ ] MBC5
-    - [ ] MBC6 (only used on 1 game - Net de Get: minigame)
+    - [ ] MBC6 (only used on 1 game - `Net de Get: minigame`)
 - [x] add cycle to step()
 - [x] add Bus::tick
 - [x] add test to bus and opcode

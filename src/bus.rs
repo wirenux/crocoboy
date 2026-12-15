@@ -17,7 +17,6 @@ pub struct Bus {
     sc: u8,
     pub ppu: Ppu,
     pub joypad: Joypad,
-    // MBC1
     rom_bank: u8,
     bank2: u8,
     mode: u8,
@@ -25,10 +24,12 @@ pub struct Bus {
     div_counter: u16,
     ticked: u32,
     accesses: u32,
+    mbc2: bool,
 }
 
 impl Bus {
     pub fn new(cartridge: Cartridge) -> Self {
+        let mbc2 = matches!(cartridge.cartridge_type(), 0x05 | 0x06);
         Self {
             cartridge,
             eram: [0; 0x2000],
@@ -48,11 +49,13 @@ impl Bus {
             div_counter: 0,
             ticked: 0,
             accesses: 0,
+            mbc2,
         }
     }
 
     fn read_raw(&mut self, address: u16) -> u8 {
         match address {
+            0x0000..=0x3FFF if self.mbc2 => self.rom_bytes(address as usize),
             0x0000..=0x3FFF => {
                 let bank = if self.mode == 1 {
                     (self.bank2 as usize) << 5
@@ -61,11 +64,22 @@ impl Bus {
                 };
                 self.rom_bytes(bank * 0x4000 + address as usize)
             }
+            0x4000..=0x7FFF if self.mbc2 => {
+                self.rom_bytes(self.rom_bank as usize * 0x4000 + (address as usize - 0x4000))
+            }
+
             0x4000..=0x7FFF => {
                 let bank = ((self.bank2 as usize) << 5) | self.rom_bank as usize;
                 self.rom_bytes(bank * 0x4000 + (address as usize - 0x4000))
             }
             0x8000..=0x9FFF => self.ppu.vram[(address - 0x8000) as usize],
+            0xA000..=0xBFFF if self.mbc2 => {
+                if self.ram_enabled {
+                    0xF0 | (self.eram[(address & 0x1FF) as usize] & 0x0F)
+                } else {
+                    0xFF
+                }
+            }
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize],
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize],
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize],
@@ -107,14 +121,28 @@ impl Bus {
 
     fn write_raw(&mut self, address: u16, value: u8) {
         match address {
+            0x0000..=0x3FFF if self.mbc2 => {
+                if address & 0x0100 == 0 {
+                    self.ram_enabled = value & 0x0F == 0x0A;
+                } else {
+                    let v = value & 0x0F;
+                    self.rom_bank = if v == 0 { 1 } else { v };
+                }
+            }
             0x0000..=0x1FFF => self.ram_enabled = value & 0x0F == 0x0A,
             0x2000..=0x3FFF => {
                 let v = value & 0x1F;
                 self.rom_bank = if v == 0 { 1 } else { v }; // bank 0 maps to 1
             }
+            0x4000..=0x7FFF if self.mbc2 => {}
             0x4000..=0x5FFF => self.bank2 = value & 0x03,
             0x6000..=0x7FFF => self.mode = value & 0x01,
             0x8000..=0x9FFF => self.ppu.vram[(address - 0x8000) as usize] = value,
+            0xA000..=0xBFFF if self.mbc2 => {
+                if self.ram_enabled {
+                    self.eram[(address & 0x1FF) as usize] = value & 0x0F;
+                }
+            }
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize] = value,
             0xC000..=0xDFFF => self.wram[(address - 0xC000) as usize] = value,
             0xE000..=0xFDFF => self.wram[(address - 0xE000) as usize] = value,
@@ -359,5 +387,65 @@ mod tests {
         b.write(0xFF41, 0x40); // LYC interrupt enabled
         b.tick(456 * 2);
         assert_eq!(b.read(0xFF0F) & 0x02, 0x02);
+    }
+
+    fn mbc2_bus() -> Bus {
+        let mut rom = vec![0u8; 16 * 0x4000];
+        for bank in 0..16 {
+            rom[bank * 0x4000] = bank as u8;
+        }
+        rom[0x147] = 0x06; // MBC2 + battery
+        Bus::new(Cartridge::new(rom).unwrap())
+    }
+
+    #[test]
+    fn mbc2_ram_disabled_reads_ff() {
+        let mut b = mbc2_bus();
+        b.write(0xA000, 0x05);
+        assert_eq!(b.read(0xA000), 0xFF);
+    }
+
+    #[test]
+    fn mbc2_ram_is_4_bit_and_upper_bits_read_1() {
+        let mut b = mbc2_bus();
+        b.write(0x0000, 0x0A);
+        b.write(0xA000, 0xAB);
+        assert_eq!(b.read(0xA000), 0xFB);
+    }
+
+    #[test]
+    fn mbc2_ram_is_echoed_every_512_bytes() {
+        let mut b = mbc2_bus();
+        b.write(0x0000, 0x0A);
+        b.write(0xA005, 0x07);
+        assert_eq!(b.read(0xA205), 0xF7);
+        assert_eq!(b.read(0xBE05), 0xF7);
+    }
+
+    #[test]
+    fn mbc2_bit8_selects_register() {
+        let mut b = mbc2_bus();
+        b.write(0x2100, 0x03); // bit 8 set -> ROM bank
+        assert_eq!(b.read(0x4000), 3);
+        b.write(0x2000, 0x05); // bit 8 clear -> RAM enable (not 0x0A -> off)
+        assert_eq!(b.read(0x4000), 3); // bank unchanged
+        b.write(0x0100, 0x0A); // bit 8 set: must NOT enable RAM
+        assert_eq!(b.read(0xA000), 0xFF);
+    }
+
+    #[test]
+    fn mbc2_rom_bank_masks_to_4_bits_and_0_becomes_1() {
+        let mut b = mbc2_bus();
+        b.write(0x0100, 0x00);
+        assert_eq!(b.read(0x4000), 1);
+        b.write(0x0100, 0x1F); // 0x1F & 0x0F = 15
+        assert_eq!(b.read(0x4000), 15);
+    }
+
+    #[test]
+    fn mbc2_bank0_is_fixed() {
+        let mut b = mbc2_bus();
+        b.write(0x0100, 0x05);
+        assert_eq!(b.read(0x0000), 0);
     }
 }
