@@ -1,7 +1,7 @@
 use std::{
     env, fs,
     path::{Path, PathBuf},
-    process,
+    process, thread,
     time::{Duration, Instant},
 };
 
@@ -13,6 +13,7 @@ use crocoboy::{
     state::Reader,
 };
 use font8x8::{BASIC_FONTS, UnicodeFonts};
+use gilrs::{Button, Event, Gilrs};
 use minifb::{Key, Scale, Window, WindowOptions};
 
 const SHADES: [u32; 4] = [0xE0F8D0, 0x88C070, 0x346856, 0x081820];
@@ -201,6 +202,18 @@ KEYS:
     let mut fps = 0u32;
 
     let mut esc_was_down = false;
+
+    let mut gilrs = Gilrs::new().unwrap();
+
+    thread::sleep(Duration::from_millis(50));
+
+    while let Some(Event { id, event, .. }) = gilrs.next_event() {
+        println!("{id:?}: {event:?}");
+    }
+
+    for (_id, gamepad) in gilrs.gamepads() {
+        println!("{} is {:?}", gamepad.name(), gamepad.power_info());
+    }
 
     loop {
         if let Some(w) = &window {

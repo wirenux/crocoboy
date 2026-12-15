@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 font8x8 = "0.3.1"
+gilrs = "0.11.2"
 minifb = "0.29.0"
 rfd = "0.18.0"
 
