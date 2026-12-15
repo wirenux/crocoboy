@@ -100,7 +100,7 @@
     - [-] on a different thread (don't need it)
     - [x] Toast with name of the rom at start
 
-- [~] add vsync for old pc
+- [-] add vsync for old pc
 
 - [ ] create a gb rom that act as a home menu saying that we should so cmd+o to open a file
     - [x] when no args are the menu.gb rom is running
