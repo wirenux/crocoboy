@@ -114,6 +114,17 @@
     - [ ] import `cpal` and `ringbuf`
 
 - [ ] support controller (with `gilrs`)
+    - [x] Buttons
+    - [x] Dpad
+    - [x] Sticks
+    - [ ] Hotkeys
+        - [x] Save
+        - [x] Load
+        - [x] Pause (LB + RB)
+        - [ ] Reset (RB + West)
+        - [ ] Turbo (RB + North)
+
+- [x] `P` pause the game
 
 - [x] add `--headless` flag to not create the window
 
@@ -121,7 +132,7 @@
 
 - [ ] add BOOT ROM support (don't include the real one but let the user do so)
 
-- [x] turbo mode (only work if fps is lower than Hz from the screen)
+- [ ] turbo mode (a real one)
 
 - [ ] (maybe V1.1 or not idk) LINK cable support over LAN (tcp or udp)
 
@@ -137,7 +148,7 @@
 
 - [x] add an FPS counter in debug window
 
-- [ ] once mbc5 is added test gbc gb compatible game (like link's awakening)
+- [ ] once mbc5 is added test gbc gb compatible game (like link's awakening dx)
 
 - [ ] being able to change PC position
 
@@ -146,6 +157,8 @@
 - [x] create the debug window only when `--debug`
 
 - [ ] add Super+R to reset the emulator (but keep the current ROM)
+
+- [ ] fix ppu transparent problem
 
 - [ ] (LAST) update every keybinds in `--help`
 

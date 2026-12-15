@@ -9,11 +9,12 @@ use crocoboy::{
     bus::Bus,
     cartridge::Cartridge,
     cpu::{self, Cpu},
+    joypad::{PadState, gamepad_state},
     ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W},
     state::Reader,
 };
 use font8x8::{BASIC_FONTS, UnicodeFonts};
-use gilrs::{Button, Event, Gilrs};
+use gilrs::Gilrs;
 use minifb::{Key, Scale, Window, WindowOptions};
 
 const SHADES: [u32; 4] = [0xE0F8D0, 0x88C070, 0x346856, 0x081820];
@@ -179,6 +180,7 @@ KEYS:
     let mut save_was_down = false;
     let mut load_was_down = false;
     let mut open_was_down = false;
+    let mut pause_was_down = false;
 
     let mut turbo = false;
     let mut t_was_down = false;
@@ -203,19 +205,16 @@ KEYS:
 
     let mut esc_was_down = false;
 
-    let mut gilrs = Gilrs::new().unwrap();
+    let mut gilrs = Gilrs::new().ok();
+    let mut pad_save_was_down = false;
+    let mut pad_load_was_down = false;
+    let mut pad_paused_was_down = false;
 
-    thread::sleep(Duration::from_millis(50));
-
-    while let Some(Event { id, event, .. }) = gilrs.next_event() {
-        println!("{id:?}: {event:?}");
-    }
-
-    for (_id, gamepad) in gilrs.gamepads() {
-        println!("{} is {:?}", gamepad.name(), gamepad.power_info());
-    }
+    let mut paused = false;
 
     loop {
+        let pad = gilrs.as_mut().map_or(PadState::default(), gamepad_state);
+
         if let Some(w) = &window {
             if !w.is_open() {
                 break;
@@ -233,7 +232,7 @@ KEYS:
             break;
         }
 
-        if !frozen {
+        if !frozen && !paused {
             if let Some(w) = &window {
                 let mut dpad = 0u8;
 
@@ -263,6 +262,9 @@ KEYS:
                 if w.is_key_down(Key::Enter) {
                     buttons |= 1 << 3;
                 } // Start
+
+                dpad |= pad.dpad;
+                buttons |= pad.buttons;
 
                 if bus.joypad.set_state(dpad, buttons) {
                     bus.request_interrupt(4);
@@ -311,9 +313,18 @@ KEYS:
             }
             t_was_down = t_down;
 
+            let pause_down = key_down(Key::P);
+            let pad_pause = pad.paused && !pad_paused_was_down;
+            if (pause_down && !pause_was_down) || pad_pause {
+                paused = !paused;
+            }
+            pause_was_down = pause_down;
+            pad_paused_was_down = pad.paused;
+
             // Cmd+S: save state
             let save_down = super_key && key_down(Key::S);
-            if save_down && !save_was_down {
+            let pad_save = pad.save && !pad_save_was_down;
+            if (save_down && !save_was_down) || pad_save {
                 if let Some(sp) = &state_path {
                     match save_to_file(sp, &cpu, &bus) {
                         Ok(()) => toast = Some(("Saved!".to_string(), 120)),
@@ -327,10 +338,12 @@ KEYS:
                 }
             }
             save_was_down = save_down;
+            pad_save_was_down = pad.save;
 
             // Cmd+L: load state
             let load_down = super_key && key_down(Key::L);
-            if load_down && !load_was_down {
+            let pad_load = pad.load && !pad_load_was_down;
+            if (load_down && !load_was_down) || pad_load {
                 if let Some(sp) = &state_path {
                     match load_from_file(sp, &mut cpu, &mut bus) {
                         Ok(()) => toast = Some(("Loaded!".to_string(), 120)),
@@ -344,6 +357,7 @@ KEYS:
                 }
             }
             load_was_down = load_down;
+            pad_load_was_down = pad.load;
 
             // Cmd+O: open a ROM
             let open_down = super_key && key_down(Key::O);

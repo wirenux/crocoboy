@@ -1,4 +1,5 @@
 use crate::state::Reader;
+use gilrs::{Axis, Button, Gilrs};
 
 #[derive(Clone, Debug)]
 pub struct Joypad {
@@ -56,6 +57,70 @@ impl Default for Joypad {
     fn default() -> Self {
         Self::new()
     }
+}
+
+#[derive(Default)]
+pub struct PadState {
+    pub dpad: u8,
+    pub buttons: u8,
+    pub save: bool,
+    pub load: bool,
+    pub paused: bool,
+}
+
+pub fn gamepad_state(girls: &mut Gilrs) -> PadState {
+    while girls.next_event().is_some() {}
+
+    let mut out = PadState::default();
+
+    for (_id, pad) in girls.gamepads() {
+        let x = pad.value(Axis::LeftStickX);
+        let y = pad.value(Axis::LeftStickY);
+
+        if pad.is_pressed(Button::DPadRight) || x > 0.5 {
+            out.dpad |= 1 << 0;
+        }
+        if pad.is_pressed(Button::DPadLeft) || x < -0.5 {
+            out.dpad |= 1 << 1;
+        }
+        if pad.is_pressed(Button::DPadUp) || y > 0.5 {
+            out.dpad |= 1 << 2;
+        }
+        if pad.is_pressed(Button::DPadDown) || y < -0.5 {
+            out.dpad |= 1 << 3;
+        }
+
+        if pad.is_pressed(Button::East) {
+            out.buttons |= 1 << 0;
+        }
+        if pad.is_pressed(Button::South) {
+            out.buttons |= 1 << 1;
+        }
+
+        let l_down = pad.is_pressed(Button::LeftTrigger);
+        let r_down = pad.is_pressed(Button::RightTrigger);
+
+        if pad.is_pressed(Button::Select) {
+            if r_down {
+                out.load = true;
+            } else {
+                out.buttons |= 1 << 2;
+            }
+        }
+        if pad.is_pressed(Button::Start) {
+            if r_down {
+                out.save = true;
+            } else {
+                out.buttons |= 1 << 3;
+            }
+        }
+
+        if l_down && r_down {
+            out.paused = !out.paused;
+        }
+    }
+
+    out
 }
 
 #[cfg(test)]
