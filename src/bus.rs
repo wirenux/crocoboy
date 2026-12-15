@@ -8,7 +8,7 @@ use crate::state::Reader;
 #[derive(Clone, Debug)]
 pub struct Bus {
     pub cartridge: Cartridge,
-    eram: [u8; 0x2000], // 0xA000..=0xBFFF (cartridge RAM)
+    eram: Vec<u8>,      // 0xA000..=0xBFFF (cartridge RAM)
     wram: [u8; 0x2000], // 0xC000..=0xDFFF
     io: [u8; 0x80],     // 0xFF00..=0xFF7F
     hram: [u8; 0x7F],   // 0xFF80..=0xFFFE
@@ -18,6 +18,7 @@ pub struct Bus {
     pub ppu: Ppu,
     pub joypad: Joypad,
     rom_bank: u8,
+    ram_bank: u8,
     bank2: u8,
     mode: u8,
     ram_enabled: bool,
@@ -25,14 +26,20 @@ pub struct Bus {
     ticked: u32,
     accesses: u32,
     mbc2: bool,
+    mbc3: bool,
+    rtc: [u8; 5],
+    rtc_latched: [u8; 5],
+    rtc_latch: u8,
+    rtc_cycles: u32,
 }
 
 impl Bus {
     pub fn new(cartridge: Cartridge) -> Self {
         let mbc2 = matches!(cartridge.cartridge_type(), 0x05 | 0x06);
+        let mbc3 = matches!(cartridge.cartridge_type(), 0x0F..=0x13);
         Self {
             cartridge,
-            eram: [0; 0x2000],
+            eram: vec![0; if mbc3 { 0x8000 } else { 0x2000 }],
             wram: [0; 0x2000],
             io: [0; 0x80],
             hram: [0; 0x7F],
@@ -41,8 +48,8 @@ impl Bus {
             sc: 0x7E,
             ppu: Ppu::new(),
             joypad: Joypad::new(),
-            // MBC1
             rom_bank: 1,
+            ram_bank: 0,
             bank2: 0,
             mode: 0,
             ram_enabled: false,
@@ -50,12 +57,18 @@ impl Bus {
             ticked: 0,
             accesses: 0,
             mbc2,
+            mbc3,
+            rtc: [0; 5],
+            rtc_latched: [0; 5],
+            rtc_latch: 0xFF,
+            rtc_cycles: 0,
         }
     }
 
     fn read_raw(&mut self, address: u16) -> u8 {
         match address {
             0x0000..=0x3FFF if self.mbc2 => self.rom_bytes(address as usize),
+            0x0000..=0x3FFF if self.mbc3 => self.rom_bytes(address as usize),
             0x0000..=0x3FFF => {
                 let bank = if self.mode == 1 {
                     (self.bank2 as usize) << 5
@@ -65,6 +78,9 @@ impl Bus {
                 self.rom_bytes(bank * 0x4000 + address as usize)
             }
             0x4000..=0x7FFF if self.mbc2 => {
+                self.rom_bytes(self.rom_bank as usize * 0x4000 + (address as usize - 0x4000))
+            }
+            0x4000..=0x7FFF if self.mbc3 => {
                 self.rom_bytes(self.rom_bank as usize * 0x4000 + (address as usize - 0x4000))
             }
 
@@ -78,6 +94,19 @@ impl Bus {
                     0xF0 | (self.eram[(address & 0x1FF) as usize] & 0x0F)
                 } else {
                     0xFF
+                }
+            }
+            0xA000..=0xBFFF if self.mbc3 => {
+                if !self.ram_enabled {
+                    0xFF
+                } else {
+                    match self.ram_bank {
+                        0..=3 => {
+                            self.eram[self.ram_bank as usize * 0x2000 + (address as usize - 0xA000)]
+                        }
+                        0x08..=0x0C => self.rtc_latched[(self.ram_bank - 8) as usize],
+                        _ => 0xFF,
+                    }
                 }
             }
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize],
@@ -129,18 +158,52 @@ impl Bus {
                     self.rom_bank = if v == 0 { 1 } else { v };
                 }
             }
+
+            0x0000..=0x1FFF if self.mbc3 => self.ram_enabled = value & 0x0F == 0x0A,
             0x0000..=0x1FFF => self.ram_enabled = value & 0x0F == 0x0A,
+            0x2000..=0x3FFF if self.mbc3 => {
+                let v = value & 0x7F;
+                self.rom_bank = if v == 0 { 1 } else { v };
+            }
             0x2000..=0x3FFF => {
                 let v = value & 0x1F;
                 self.rom_bank = if v == 0 { 1 } else { v }; // bank 0 maps to 1
             }
             0x4000..=0x7FFF if self.mbc2 => {}
+            0x4000..=0x5FFF if self.mbc3 => self.ram_bank = value & 0x0F,
             0x4000..=0x5FFF => self.bank2 = value & 0x03,
+            0x6000..=0x7FFF if self.mbc3 => {
+                if self.rtc_latch == 0x00 && value == 0x01 {
+                    self.rtc_latched = self.rtc;
+                }
+                self.rtc_latch = value;
+            }
             0x6000..=0x7FFF => self.mode = value & 0x01,
             0x8000..=0x9FFF => self.ppu.vram[(address - 0x8000) as usize] = value,
             0xA000..=0xBFFF if self.mbc2 => {
                 if self.ram_enabled {
                     self.eram[(address & 0x1FF) as usize] = value & 0x0F;
+                }
+            }
+            0xA000..=0xBFFF if self.mbc3 => {
+                if self.ram_enabled {
+                    match self.ram_bank {
+                        0..=3 => {
+                            self.eram
+                                [self.ram_bank as usize * 0x2000 + (address as usize - 0xA000)] =
+                                value
+                        }
+                        0x08..=0x0C => {
+                            let i = (self.ram_bank - 8) as usize;
+                            self.rtc[i] = match i {
+                                0 | 1 => value & 0x3F,
+                                2 => value & 0x1F,
+                                3 => value,
+                                _ => value & 0xC1,
+                            };
+                        }
+                        _ => {}
+                    }
                 }
             }
             0xA000..=0xBFFF => self.eram[(address - 0xA000) as usize] = value,
@@ -220,6 +283,9 @@ impl Bus {
             }
         }
         self.io[0x0F] |= self.ppu.tick(cycles);
+        if self.mbc3 {
+            self.rtc_advance(cycles);
+        }
     }
 
     fn rom_bytes(&self, offset: usize) -> u8 {
@@ -288,6 +354,11 @@ impl Bus {
         out.extend_from_slice(&self.hram);
         out.extend_from_slice(&[self.ie, self.sb, self.sc]);
         out.extend_from_slice(&[self.rom_bank, self.bank2, self.mode, self.ram_enabled as u8]);
+        out.push(self.ram_bank);
+        out.extend_from_slice(&self.rtc);
+        out.extend_from_slice(&self.rtc_latched);
+        out.push(self.rtc_latch);
+        out.extend_from_slice(&self.rtc_cycles.to_le_bytes());
         out.extend_from_slice(&self.div_counter.to_le_bytes());
         out.extend_from_slice(&self.ticked.to_le_bytes());
         out.extend_from_slice(&self.accesses.to_le_bytes());
@@ -304,6 +375,11 @@ impl Bus {
         self.sb = r.u8();
         self.sc = r.u8();
         self.rom_bank = r.u8();
+        self.ram_bank = r.u8();
+        r.fill(&mut self.rtc);
+        r.fill(&mut self.rtc_latched);
+        self.rtc_latch = r.u8();
+        self.rtc_cycles = r.u32();
         self.bank2 = r.u8();
         self.mode = r.u8();
         self.ram_enabled = r.bool();
@@ -312,6 +388,44 @@ impl Bus {
         self.accesses = r.u32();
         self.ppu.load_state(r);
         self.joypad.load_state(r);
+    }
+
+    fn rtc_advance(&mut self, cycles: u32) {
+        if self.rtc[4] & 0x40 != 0 {
+            return;
+        }
+        self.rtc_cycles += cycles;
+        while self.rtc_cycles >= 4_194_304 {
+            self.rtc_cycles -= 4_194_304;
+            self.rtc_tick_second();
+        }
+    }
+
+    fn rtc_tick_second(&mut self) {
+        self.rtc[0] += 1;
+        if self.rtc[0] < 60 {
+            return;
+        }
+        self.rtc[0] = 0;
+
+        self.rtc[1] += 1;
+        if self.rtc[1] < 60 {
+            return;
+        }
+        self.rtc[1] = 0;
+
+        self.rtc[2] += 1;
+        if self.rtc[2] < 24 {
+            return;
+        }
+        self.rtc[2] = 0;
+
+        let day = (((self.rtc[4] & 1) as u16) << 8 | self.rtc[3] as u16) + 1;
+        self.rtc[3] = day as u8;
+        self.rtc[4] = (self.rtc[4] & 0xC0) | ((day >> 8) & 1) as u8;
+        if day > 0x1FF {
+            self.rtc[4] |= 0x80; // day carry
+        }
     }
 }
 
@@ -447,5 +561,155 @@ mod tests {
         let mut b = mbc2_bus();
         b.write(0x0100, 0x05);
         assert_eq!(b.read(0x0000), 0);
+    }
+
+    fn mbc3_bus() -> Bus {
+        let mut rom = vec![0u8; 128 * 0x4000];
+        for bank in 0..128 {
+            rom[bank * 0x4000] = bank as u8;
+        }
+        rom[0x147] = 0x10; // MBC3 + timer + RAM + battery
+        Bus::new(Cartridge::new(rom).unwrap())
+    }
+
+    fn latch(b: &mut Bus) {
+        b.write(0x6000, 0x00);
+        b.write(0x6000, 0x01);
+    }
+
+    fn rtc_write(b: &mut Bus, reg: u8, v: u8) {
+        b.write(0x4000, reg);
+        b.write(0xA000, v);
+    }
+
+    fn rtc_read(b: &mut Bus, reg: u8) -> u8 {
+        b.write(0x4000, reg);
+        b.read(0xA000)
+    }
+
+    #[test]
+    fn mbc3_bank0_maps_to_1() {
+        let mut b = mbc3_bus();
+        b.write(0x2000, 0x00);
+        assert_eq!(b.read(0x4000), 1);
+    }
+
+    #[test]
+    fn mbc3_rom_bank_is_7_bits() {
+        let mut b = mbc3_bus();
+        b.write(0x2000, 0x45);
+        assert_eq!(b.read(0x4000), 0x45);
+        b.write(0x2000, 0x85); // bit 7 ignored
+        assert_eq!(b.read(0x4000), 0x05);
+        b.write(0x2000, 0x7F);
+        assert_eq!(b.read(0x4000), 0x7F);
+    }
+
+    #[test]
+    fn mbc3_bank0_area_is_fixed() {
+        let mut b = mbc3_bus();
+        b.write(0x2000, 0x10);
+        assert_eq!(b.read(0x0000), 0);
+    }
+
+    #[test]
+    fn mbc3_ram_disabled_reads_ff() {
+        let mut b = mbc3_bus();
+        b.write(0xA000, 0x42);
+        assert_eq!(b.read(0xA000), 0xFF);
+    }
+
+    #[test]
+    fn mbc3_ram_banks_are_independent() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        for bank in 0..4u8 {
+            b.write(0x4000, bank);
+            b.write(0xA000, 0x10 + bank);
+        }
+        for bank in 0..4u8 {
+            b.write(0x4000, bank);
+            assert_eq!(b.read(0xA000), 0x10 + bank);
+        }
+    }
+
+    #[test]
+    fn mbc3_rtc_needs_enable() {
+        let mut b = mbc3_bus();
+        b.write(0x4000, 0x08);
+        assert_eq!(b.read(0xA000), 0xFF); // disabled: no RTC access either
+    }
+
+    #[test]
+    fn mbc3_rtc_reads_latched_value_only() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        rtc_write(&mut b, 0x08, 30);
+        assert_eq!(rtc_read(&mut b, 0x08), 0); // not latched yet
+        latch(&mut b);
+        assert_eq!(rtc_read(&mut b, 0x08), 30);
+    }
+
+    #[test]
+    fn mbc3_latch_needs_0_then_1() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        rtc_write(&mut b, 0x09, 7);
+        b.write(0x6000, 0x01); // 1 without a preceding 0
+        assert_eq!(rtc_read(&mut b, 0x09), 0);
+    }
+
+    #[test]
+    fn mbc3_clock_ticks_once_per_second() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        b.tick(4_194_304);
+        latch(&mut b);
+        assert_eq!(rtc_read(&mut b, 0x08), 1);
+    }
+
+    #[test]
+    fn mbc3_seconds_roll_into_minutes() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        rtc_write(&mut b, 0x08, 59);
+        b.tick(4_194_304);
+        latch(&mut b);
+        assert_eq!(rtc_read(&mut b, 0x08), 0);
+        assert_eq!(rtc_read(&mut b, 0x09), 1);
+    }
+
+    #[test]
+    fn mbc3_halt_stops_the_clock() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        rtc_write(&mut b, 0x0C, 0x40);
+        b.tick(4_194_304 * 3);
+        latch(&mut b);
+        assert_eq!(rtc_read(&mut b, 0x08), 0);
+    }
+
+    #[test]
+    fn mbc3_day_counter_overflow_sets_carry() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        rtc_write(&mut b, 0x0C, 0x01); // day = 0x1FF
+        rtc_write(&mut b, 0x0B, 0xFF);
+        rtc_write(&mut b, 0x0A, 23);
+        rtc_write(&mut b, 0x09, 59);
+        rtc_write(&mut b, 0x08, 59);
+        b.tick(4_194_304);
+        latch(&mut b);
+        assert_eq!(rtc_read(&mut b, 0x0B), 0);
+        assert_eq!(rtc_read(&mut b, 0x0C), 0x80); // bit 8 cleared, carry set
+    }
+
+    #[test]
+    fn mbc3_register_masks() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        rtc_write(&mut b, 0x0A, 0xFF); // hours: 5 bits
+        latch(&mut b);
+        assert_eq!(rtc_read(&mut b, 0x0A), 0x1F);
     }
 }
