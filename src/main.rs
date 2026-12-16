@@ -181,6 +181,7 @@ KEYS:
     let mut load_was_down = false;
     let mut open_was_down = false;
     let mut pause_was_down = false;
+    let mut reset_was_down = false;
 
     let mut turbo = false;
     let mut t_was_down = false;
@@ -209,6 +210,7 @@ KEYS:
     let mut pad_save_was_down = false;
     let mut pad_load_was_down = false;
     let mut pad_paused_was_down = false;
+    let mut pad_reset_was_down = false;
 
     let mut paused = false;
 
@@ -317,6 +319,11 @@ KEYS:
             let pad_pause = pad.paused && !pad_paused_was_down;
             if (pause_down && !pause_was_down) || pad_pause {
                 paused = !paused;
+                toast = if paused {
+                    Some(("Paused".to_string(), 120))
+                } else {
+                    Some(("Unpaused".to_string(), 120))
+                }
             }
             pause_was_down = pause_down;
             pad_paused_was_down = pad.paused;
@@ -358,6 +365,17 @@ KEYS:
             }
             load_was_down = load_down;
             pad_load_was_down = pad.load;
+
+            let reset_down = super_key & key_down(Key::R);
+            let pad_reset = pad.reset && !pad_reset_was_down;
+            if (reset_down && !reset_was_down) || pad_reset {
+                bus.reset();
+                cpu = Cpu::new();
+                paused = false;
+                toast = Some(("Reset".to_string(), 120));
+            }
+            reset_was_down = reset_down;
+            pad_reset_was_down = pad.reset;
 
             // Cmd+O: open a ROM
             let open_down = super_key && key_down(Key::O);

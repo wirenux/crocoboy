@@ -121,7 +121,7 @@
         - [x] Save
         - [x] Load
         - [x] Pause (LB + RB)
-        - [ ] Reset (RB + West)
+        - [x] Reset (RB + West)
         - [ ] Turbo (RB + North)
 
 - [x] `P` pause the game
@@ -193,7 +193,9 @@ debug window with `--debug`
 
 say that the `.gbstate` file is stored where the rom is stored
 
-`menu.gb` rom is in `assets/`
+(`menu.gb` rom is in `assets/`)
+
+add a link to the wikipedia definition of Emulator
 
 ressources used: (maybe add a ressources.md file)
 

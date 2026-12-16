@@ -427,6 +427,15 @@ impl Bus {
             self.rtc[4] |= 0x80; // day carry
         }
     }
+
+    pub fn reset(&mut self) {
+        let mut fresh = Bus::new(self.cartridge.clone());
+        std::mem::swap(&mut fresh.eram, &mut self.eram);
+        fresh.rtc = self.rtc;
+        fresh.rtc_latched = self.rtc_latched;
+        fresh.rtc_cycles = self.rtc_cycles;
+        *self = fresh;
+    }
 }
 
 #[cfg(test)]
@@ -711,5 +720,22 @@ mod tests {
         rtc_write(&mut b, 0x0A, 0xFF); // hours: 5 bits
         latch(&mut b);
         assert_eq!(rtc_read(&mut b, 0x0A), 0x1F);
+    }
+
+    #[test]
+    fn reset_keeps_cart_ram_but_clears_the_rest() {
+        let mut b = mbc3_bus();
+        b.write(0x0000, 0x0A);
+        b.write(0xA000, 0x42); // cart RAM
+        b.write(0xC000, 0x99); // WRAM
+        b.write(0x2000, 0x05); // ROM bank 5
+
+        b.reset();
+
+        assert_eq!(b.read(0xC000), 0);
+        assert_eq!(b.read(0x4000), 1); // bank back to 1
+        assert_eq!(b.read(0xA000), 0xFF); // RAM disabled again
+        b.write(0x0000, 0x0A);
+        assert_eq!(b.read(0xA000), 0x42); // save data survived
     }
 }

@@ -66,6 +66,7 @@ pub struct PadState {
     pub save: bool,
     pub load: bool,
     pub paused: bool,
+    pub reset: bool,
 }
 
 pub fn gamepad_state(girls: &mut Gilrs) -> PadState {
@@ -117,6 +118,10 @@ pub fn gamepad_state(girls: &mut Gilrs) -> PadState {
 
         if l_down && r_down {
             out.paused = !out.paused;
+        }
+
+        if pad.is_pressed(Button::West) && r_down {
+            out.reset = !out.reset;
         }
     }
 
