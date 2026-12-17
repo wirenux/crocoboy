@@ -141,7 +141,7 @@
 
 - [x] add a `are you sure you want to quit ?` with a yes/no alert
 
-- [ ] add an RTC implementation
+- [x] add an RTC implementation
 
 - [x] add `--help` flag for control and info about the emulator
     - [x] add MOD_NAME to know if `Cmd` should be printed or `Ctrl`
