@@ -45,6 +45,8 @@ const MOD_NAME: &str = if cfg!(target_os = "macos") {
     "Ctrl"
 };
 
+const TURBO_SPEED: u32 = 4;
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
 
@@ -273,15 +275,20 @@ KEYS:
                 }
             }
 
-            let mut elapsed = 0;
-            while !bus.ppu.frame_ready && elapsed < 70_224 {
-                let cycles = cpu.step(&mut bus);
-                bus.tick(cycles);
-                elapsed += cycles;
-            }
-            bus.ppu.frame_ready = false;
+            let frames_this_iter = if turbo { TURBO_SPEED } else { 1 };
+            let start = Instant::now();
 
-            frames_run += 1;
+            for _ in 0..frames_this_iter {
+                if max_frames.is_some_and(|m| frames_run >= m) {
+                    break;
+                }
+                run_frame(&mut cpu, &mut bus);
+                frames_run += 1;
+
+                if turbo && start.elapsed() >= Duration::from_millis(16) {
+                    break;
+                }
+            }
         }
 
         if let Some(window) = window.as_mut() {
@@ -480,8 +487,6 @@ KEYS:
             } else {
                 next_frame = now;
             }
-        } else if turbo {
-            next_frame = Instant::now();
         }
     }
 }
@@ -635,6 +640,16 @@ fn confirm_quit() -> bool {
         .set_buttons(rfd::MessageButtons::YesNo)
         .show()
         == rfd::MessageDialogResult::Yes
+}
+
+fn run_frame(cpu: &mut Cpu, bus: &mut Bus) {
+    let mut elapsed = 0;
+    while !bus.ppu.frame_ready && elapsed < 70_224 {
+        let cycles = cpu.step(bus);
+        bus.tick(cycles);
+        elapsed += cycles;
+    }
+    bus.ppu.frame_ready = false;
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {

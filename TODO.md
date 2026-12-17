@@ -132,7 +132,7 @@
 
 - [ ] add BOOT ROM support (don't include the real one but let the user do so)
 
-- [ ] turbo mode (a real one)
+- [x] turbo mode (a real one) (x4)
 
 - [ ] (maybe V1.1 or not idk) LINK cable support over LAN (tcp or udp)
 
