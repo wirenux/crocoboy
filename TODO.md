@@ -158,7 +158,11 @@
 
 - [ ] add Super+R to reset the emulator (but keep the current ROM)
 
-- [ ] fix ppu transparent problem
+- [-] fix ppu transparent problem (not an emulator problem)
+
+- [-] fix the sprite overlapping problem (not an emulator problem)
+
+- [-] fix chomp-chomp flicker chain (in awakening) (not an emulator problem)
 
 - [ ] (LAST) update every keybinds in `--help`
 
