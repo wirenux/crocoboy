@@ -110,11 +110,15 @@
 
 - [x] file dialog to open a rom (with super/cmd+o)
 
-- [ ] add APU (before: step to write)
-    - [ ] use `cpal` and `ringbuf`
+- [ ] add APU
+    - [x] use `cpal` and `ringbuf`
     - [x] add read
     - [x] add write
-    - [ ] ...
+    - [x] add audio output
+    - [ ] sq wave ch 1
+    - [x] sq wave ch 2
+    - [ ] wave ch
+    - [ ] noise ch
 
 - [x] support controller (with `gilrs`)
     - [x] Buttons
