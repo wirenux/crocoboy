@@ -17,6 +17,8 @@ use font8x8::{BASIC_FONTS, UnicodeFonts};
 use gilrs::Gilrs;
 use minifb::{Key, Scale, Window, WindowOptions};
 
+use crocoboy::boot;
+
 const SHADES: [u32; 4] = [0xE0F8D0, 0x88C070, 0x346856, 0x081820];
 
 const ART: &str = r##" _____________
@@ -83,6 +85,8 @@ KEYS:
         );
         process::exit(0);
     }
+
+    let no_boot = args.iter().any(|a| a == "--no-boot");
 
     let max_frames = args
         .iter()
@@ -200,6 +204,13 @@ KEYS:
 
     let frame_time = Duration::from_secs_f64(70_224.0 / 4_194_304.0);
     let mut next_frame = Instant::now();
+
+    if let Some(w) = window.as_mut() {
+        if !no_boot {
+            boot::play(w, &mut pixels, &SHADES, "wirenux");
+        }
+    }
+    next_frame = Instant::now();
 
     let mut frames_run = 0u32;
     let mut fps_timer = Instant::now();

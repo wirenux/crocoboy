@@ -1,3 +1,4 @@
+pub mod boot;
 pub mod bus;
 pub mod cartridge;
 pub mod cpu;

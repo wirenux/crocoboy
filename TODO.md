@@ -130,7 +130,8 @@
 
 - [x] add `--frames XX` flag to stop the emulator at frame `XX`
 
-- [ ] add BOOT ROM support (don't include the real one but let the user do so)
+- [-] add BOOT ROM support (don't include the real one but let the user do so)
+- [x] add a fake boot menu
 
 - [x] turbo mode (a real one) (x4)
 
