@@ -213,6 +213,7 @@ KEYS:
     let mut pad_load_was_down = false;
     let mut pad_paused_was_down = false;
     let mut pad_reset_was_down = false;
+    let mut pad_turbo_was_down = false;
 
     let mut paused = false;
 
@@ -309,7 +310,8 @@ KEYS:
             m_was_down = m_down;
 
             let t_down = key_down(Key::T);
-            if t_down && !t_was_down {
+            let pad_turbo = pad.turbo && !pad_turbo_was_down;
+            if (t_down && !t_was_down) || pad_turbo {
                 turbo = !turbo;
                 toast = Some((
                     if turbo {
@@ -321,6 +323,7 @@ KEYS:
                 ));
             }
             t_was_down = t_down;
+            pad_turbo_was_down = pad.turbo;
 
             let pause_down = key_down(Key::P);
             let pad_pause = pad.paused && !pad_paused_was_down;

@@ -113,16 +113,16 @@
 - [ ] add APU (before: step to write)
     - [ ] import `cpal` and `ringbuf`
 
-- [ ] support controller (with `gilrs`)
+- [x] support controller (with `gilrs`)
     - [x] Buttons
     - [x] Dpad
     - [x] Sticks
-    - [ ] Hotkeys
+    - [x] Hotkeys
         - [x] Save
         - [x] Load
         - [x] Pause (LB + RB)
         - [x] Reset (RB + West)
-        - [ ] Turbo (RB + North)
+        - [x] Turbo (RB + North)
 
 - [x] `P` pause the game
 
