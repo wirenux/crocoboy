@@ -1,5 +1,6 @@
 use std::io::{self, Write};
 
+use crate::apu::Apu;
 use crate::cartridge::Cartridge;
 use crate::joypad::Joypad;
 use crate::ppu::Ppu;
@@ -17,6 +18,7 @@ pub struct Bus {
     sc: u8,
     pub ppu: Ppu,
     pub joypad: Joypad,
+    pub apu: Apu,
     rom_bank: u8,
     ram_bank: u8,
     bank2: u8,
@@ -48,6 +50,7 @@ impl Bus {
             sc: 0x7E,
             ppu: Ppu::new(),
             joypad: Joypad::new(),
+            apu: Apu::new(),
             rom_bank: 1,
             ram_bank: 0,
             bank2: 0,
@@ -125,6 +128,7 @@ impl Bus {
             0xFF02 => self.sc,
             0xFF04 => (self.div_counter >> 8) as u8,
             0xFF0F => self.io[0x0F] | 0xE0, // IF: upper 3 bits read as 1
+            0xFF10..=0xFF3F => self.apu.read(address),
             0xFF40 => self.ppu.lcdc,
             0xFF41 => self.ppu.read_stat(),
             0xFF42 => self.ppu.scy,
@@ -227,6 +231,7 @@ impl Bus {
             }
             0xFF04 => self.div_counter = 0,
             0xFF0F => self.io[0x0F] = value & 0x1F,
+            0xFF10..=0xFF3F => self.apu.write(address, value),
             0xFF40 => self.ppu.write_lcdc(value),
             0xFF41 => self.ppu.write_stat(value),
             0xFF42 => self.ppu.scy = value,

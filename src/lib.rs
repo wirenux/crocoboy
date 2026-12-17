@@ -1,3 +1,4 @@
+pub mod apu;
 pub mod boot;
 pub mod bus;
 pub mod cartridge;

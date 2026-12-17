@@ -111,7 +111,10 @@
 - [x] file dialog to open a rom (with super/cmd+o)
 
 - [ ] add APU (before: step to write)
-    - [ ] import `cpal` and `ringbuf`
+    - [ ] use `cpal` and `ringbuf`
+    - [x] add read
+    - [x] add write
+    - [ ] ...
 
 - [x] support controller (with `gilrs`)
     - [x] Buttons
@@ -221,3 +224,5 @@ https://youtu.be/sZDclg-P15s?si=EK1ZakU5Bf3OJKOf
 https://youtu.be/B7seNuQncvU?si=btAGzS_m9fI4V1yv
 
 https://youtu.be/lgWQt2RTUjY?si=pPm3ww2-d9J9aOsW
+
+https://www.youtube.com/watch?v=JY-7JNXJgH8

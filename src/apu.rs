@@ -1,0 +1,551 @@
+const APU_SAMPLE_RATE: u32 = 48_000;
+const CPU_CLOCK: u32 = 4_194_304;
+
+#[derive(Clone, Debug, Default)]
+pub struct Apu {
+    nr1: [u8; 5],
+    nr2: [u8; 5],
+    nr3: [u8; 5],
+    nr4: [u8; 5],
+    nr5: [u8; 5],
+    wave_ram: [u8; 16],
+}
+
+impl Apu {
+    pub const fn new() -> Self {
+        Self {
+            nr1: [0; 5],
+            nr2: [0; 5],
+            nr3: [0; 5],
+            nr4: [0; 5],
+            nr5: [0; 5],
+            wave_ram: [0; 16],
+        }
+    }
+
+    pub fn read(&self, address: u16) -> u8 {
+        match address {
+            0xFF10 => self.nr1[0],
+            0xFF11 => self.nr1[1],
+            0xFF12 => self.nr1[2],
+            0xFF13 => self.nr1[3],
+            0xFF14 => self.nr1[4],
+            0xFF16 => self.nr2[0],
+            0xFF17 => self.nr2[1],
+            0xFF18 => self.nr2[2],
+            0xFF19 => self.nr2[3],
+            0xFF1A => self.nr3[0],
+            0xFF1B => self.nr3[1],
+            0xFF1C => self.nr3[2],
+            0xFF1D => self.nr3[3],
+            0xFF1E => self.nr3[4],
+            0xFF20 => self.nr4[1],
+            0xFF21 => self.nr4[2],
+            0xFF22 => self.nr4[3],
+            0xFF23 => self.nr4[4],
+            0xFF24 => self.nr5[0],
+            0xFF25 => self.nr5[1],
+            0xFF26 => self.nr5[2],
+            0xFF30..=0xFF3F => self.wave_ram[(address - 0xFF30) as usize],
+            _ => 0xFF,
+        }
+    }
+
+    pub fn write(&mut self, address: u16, value: u8) {
+        match address {
+            0xFF10 => self.nr1[0] = value,
+            0xFF11 => self.nr1[1] = value,
+            0xFF12 => self.nr1[2] = value,
+            0xFF13 => self.nr1[3] = value,
+            0xFF14 => self.nr1[4] = value,
+            0xFF16 => self.nr2[0] = value,
+            0xFF17 => self.nr2[1] = value,
+            0xFF18 => self.nr2[2] = value,
+            0xFF19 => self.nr2[3] = value,
+            0xFF1A => self.nr3[0] = value,
+            0xFF1B => self.nr3[1] = value,
+            0xFF1C => self.nr3[2] = value,
+            0xFF1D => self.nr3[3] = value,
+            0xFF1E => self.nr3[4] = value,
+            0xFF20 => self.nr4[1] = value,
+            0xFF21 => self.nr4[2] = value,
+            0xFF22 => self.nr4[3] = value,
+            0xFF23 => self.nr4[4] = value,
+            0xFF24 => self.nr5[0] = value,
+            0xFF25 => self.nr5[1] = value,
+            0xFF26 => self.nr5[2] = value,
+            0xFF30..=0xFF3F => self.wave_ram[(address - 0xFF30) as usize] = value,
+            _ => {}
+        };
+    }
+
+    // Helper
+    #[inline]
+    pub const fn apu_volume_left(&self) -> u8 {
+        (self.nr5[0] & 0b0111_0000) >> 4
+    }
+
+    #[inline]
+    pub const fn apu_volume_right(&self) -> u8 {
+        self.nr5[0] & 0b0000_0111
+    }
+
+    #[inline]
+    pub const fn apu_status_sq1(&self) -> bool {
+        (self.nr5[2] & 0b0000_0001) != 0
+    }
+
+    #[inline]
+    pub const fn apu_enable_sq1_left(&self) -> bool {
+        ((self.nr5[1] & 0b0001_0000) >> 4) != 0
+    }
+
+    #[inline]
+    pub const fn apu_enable_sq1_right(&self) -> bool {
+        (self.nr5[1] & 0b0000_0001) != 0
+    }
+
+    #[inline]
+    pub const fn sq1_dac_power(&self) -> bool {
+        (self.nr1[2] & 0b1111_1000) != 0
+    }
+
+    #[inline]
+    pub const fn sq1_sweep_period(&self) -> u8 {
+        (self.nr1[0] & 0b0111_0000) >> 4
+    }
+
+    #[inline]
+    pub const fn sq1_sweep_negate(&self) -> bool {
+        ((self.nr1[0] & 0b0000_1000) >> 3) != 0
+    }
+
+    #[inline]
+    pub const fn sq1_sweep_shift(&self) -> u8 {
+        self.nr1[0] & 0b0000_0111
+    }
+
+    #[inline]
+    pub const fn sq1_duty(&self) -> u8 {
+        (self.nr1[1] & 0b1100_0000) >> 6
+    }
+
+    #[inline]
+    pub const fn sq1_length_load(&self) -> u8 {
+        self.nr1[1] & 0b0011_1111
+    }
+
+    #[inline]
+    pub const fn sq1_env_volume(&self) -> u8 {
+        self.nr1[2] >> 4
+    }
+
+    #[inline]
+    pub const fn sq1_env_add(&self) -> bool {
+        ((self.nr1[2] & 0b0000_1000) >> 3) != 0
+    }
+
+    #[inline]
+    pub const fn sq1_env_period(&self) -> u8 {
+        self.nr1[2] & 0b0000_0111
+    }
+
+    #[inline]
+    pub const fn sq1_frequency_lsb(&self) -> u8 {
+        self.nr1[3]
+    }
+
+    #[inline]
+    pub const fn sq1_trigger(&self) -> bool {
+        (self.nr1[4] >> 7) != 0
+    }
+
+    #[inline]
+    pub const fn sq1_length_enable(&self) -> bool {
+        ((self.nr1[4] & 0b0100_0000) >> 6) != 0
+    }
+
+    #[inline]
+    pub const fn sq1_frequency_msb(&self) -> u8 {
+        self.nr1[4] & 0b0000_0111
+    }
+
+    #[inline]
+    pub const fn sq1_frequency(&self) -> u16 {
+        ((self.sq1_frequency_msb() as u16) << 8) | (self.sq1_frequency_lsb() as u16)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn apu() -> Apu {
+        Apu::new()
+    }
+
+    // --------------------------------------------------
+    // Register read/write tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_default_register_values() {
+        let apu = apu();
+
+        for address in [
+            0xFF10, 0xFF11, 0xFF12, 0xFF13, 0xFF14, 0xFF16, 0xFF17, 0xFF18, 0xFF19, 0xFF1A, 0xFF1B,
+            0xFF1C, 0xFF1D, 0xFF1E, 0xFF20, 0xFF21, 0xFF22, 0xFF23, 0xFF24, 0xFF25, 0xFF26,
+        ] {
+            assert_eq!(apu.read(address), 0, "Address {address:#06X}");
+        }
+    }
+
+    #[test]
+    fn test_write_and_read_all_sound_registers() {
+        let mut apu = apu();
+
+        let registers = [
+            0xFF10, 0xFF11, 0xFF12, 0xFF13, 0xFF14, 0xFF16, 0xFF17, 0xFF18, 0xFF19, 0xFF1A, 0xFF1B,
+            0xFF1C, 0xFF1D, 0xFF1E, 0xFF20, 0xFF21, 0xFF22, 0xFF23, 0xFF24, 0xFF25, 0xFF26,
+        ];
+
+        for (i, address) in registers.iter().enumerate() {
+            let value = (i as u8).wrapping_mul(13).wrapping_add(7);
+
+            apu.write(*address, value);
+
+            assert_eq!(
+                apu.read(*address),
+                value,
+                "Failed at register {address:#06X}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_unknown_register_reads_ff() {
+        let apu = apu();
+
+        assert_eq!(apu.read(0xFF0F), 0xFF);
+        assert_eq!(apu.read(0xFF15), 0xFF);
+        assert_eq!(apu.read(0xFF1F), 0xFF);
+        assert_eq!(apu.read(0xFF27), 0xFF);
+    }
+
+    #[test]
+    fn test_unknown_register_writes_are_ignored() {
+        let mut apu = apu();
+
+        apu.write(0xFF15, 0x42);
+        apu.write(0xFF1F, 0x42);
+        apu.write(0xFF27, 0x42);
+
+        assert_eq!(apu.read(0xFF15), 0xFF);
+        assert_eq!(apu.read(0xFF1F), 0xFF);
+        assert_eq!(apu.read(0xFF27), 0xFF);
+    }
+
+    // --------------------------------------------------
+    // Wave RAM tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_wave_ram_read_write() {
+        let mut apu = apu();
+
+        for i in 0..16 {
+            let address = 0xFF30 + i;
+            let value = (i * 17) as u8;
+
+            apu.write(address, value);
+
+            assert_eq!(apu.read(address), value);
+        }
+    }
+
+    #[test]
+    fn test_wave_ram_boundaries() {
+        let mut apu = apu();
+
+        apu.write(0xFF30, 0xAB);
+        apu.write(0xFF3F, 0xCD);
+
+        assert_eq!(apu.read(0xFF30), 0xAB);
+        assert_eq!(apu.read(0xFF3F), 0xCD);
+    }
+
+    // --------------------------------------------------
+    // Master volume tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_left_volume() {
+        let mut apu = apu();
+
+        apu.write(0xFF24, 0b0111_0000);
+
+        assert_eq!(apu.apu_volume_left(), 7);
+
+        apu.write(0xFF24, 0b0011_0000);
+
+        assert_eq!(apu.apu_volume_left(), 3);
+    }
+
+    #[test]
+    fn test_right_volume() {
+        let mut apu = apu();
+
+        apu.write(0xFF24, 0b0000_0111);
+
+        assert_eq!(apu.apu_volume_right(), 7);
+
+        apu.write(0xFF24, 0b0000_0011);
+
+        assert_eq!(apu.apu_volume_right(), 3);
+    }
+
+    // --------------------------------------------------
+    // Channel routing tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_square1_left_routing() {
+        let mut apu = apu();
+
+        apu.write(0xFF25, 0b0001_0000);
+
+        assert!(apu.apu_enable_sq1_left());
+        assert!(!apu.apu_enable_sq1_right());
+    }
+
+    #[test]
+    fn test_square1_right_routing() {
+        let mut apu = apu();
+
+        apu.write(0xFF25, 0b0000_0001);
+
+        assert!(!apu.apu_enable_sq1_left());
+        assert!(apu.apu_enable_sq1_right());
+    }
+
+    #[test]
+    fn test_square1_status() {
+        let mut apu = apu();
+
+        assert!(!apu.apu_status_sq1());
+
+        apu.write(0xFF26, 0x01);
+
+        assert!(apu.apu_status_sq1());
+
+        apu.write(0xFF26, 0x00);
+
+        assert!(!apu.apu_status_sq1());
+    }
+
+    // --------------------------------------------------
+    // Square 1 DAC tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_square1_dac_power() {
+        let mut apu = apu();
+
+        assert!(!apu.sq1_dac_power());
+
+        apu.write(0xFF12, 0b0000_1000);
+
+        assert!(apu.sq1_dac_power());
+
+        apu.write(0xFF12, 0b0000_0111);
+
+        assert!(!apu.sq1_dac_power());
+    }
+
+    // --------------------------------------------------
+    // Sweep tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_sweep_period() {
+        let mut apu = apu();
+
+        apu.write(0xFF10, 0b0111_0000);
+
+        assert_eq!(apu.sq1_sweep_period(), 7);
+    }
+
+    #[test]
+    fn test_sweep_negate() {
+        let mut apu = apu();
+
+        apu.write(0xFF10, 0b0000_1000);
+
+        assert!(apu.sq1_sweep_negate());
+
+        apu.write(0xFF10, 0);
+
+        assert!(!apu.sq1_sweep_negate());
+    }
+
+    #[test]
+    fn test_sweep_shift() {
+        let mut apu = apu();
+
+        apu.write(0xFF10, 0b0000_0111);
+
+        assert_eq!(apu.sq1_sweep_shift(), 7);
+    }
+
+    // --------------------------------------------------
+    // Envelope tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_envelope_volume() {
+        let mut apu = apu();
+
+        apu.write(0xFF12, 0b1010_0000);
+
+        assert_eq!(apu.sq1_env_volume(), 10);
+    }
+
+    #[test]
+    fn test_envelope_add() {
+        let mut apu = apu();
+
+        apu.write(0xFF12, 0b0000_1000);
+
+        assert!(apu.sq1_env_add());
+
+        apu.write(0xFF12, 0);
+
+        assert!(!apu.sq1_env_add());
+    }
+
+    #[test]
+    fn test_envelope_period() {
+        let mut apu = apu();
+
+        apu.write(0xFF12, 0b0000_0111);
+
+        assert_eq!(apu.sq1_env_period(), 7);
+    }
+
+    // --------------------------------------------------
+    // Duty and length tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_square1_duty() {
+        let mut apu = apu();
+
+        for duty in 0..4 {
+            apu.write(0xFF11, duty << 6);
+
+            assert_eq!(apu.sq1_duty(), duty);
+        }
+    }
+
+    #[test]
+    fn test_square1_length_load() {
+        let mut apu = apu();
+
+        apu.write(0xFF11, 0b0011_1111);
+
+        assert_eq!(apu.sq1_length_load(), 63);
+    }
+
+    #[test]
+    fn test_square1_length_enable() {
+        let mut apu = apu();
+
+        apu.write(0xFF14, 0b0100_0000);
+
+        assert!(apu.sq1_length_enable());
+
+        apu.write(0xFF14, 0);
+
+        assert!(!apu.sq1_length_enable());
+    }
+
+    // --------------------------------------------------
+    // Frequency and trigger tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_square1_frequency_lsb() {
+        let mut apu = apu();
+
+        apu.write(0xFF13, 0xAB);
+
+        assert_eq!(apu.sq1_frequency_lsb(), 0xAB);
+    }
+
+    #[test]
+    fn test_square1_frequency_msb() {
+        let mut apu = apu();
+
+        apu.write(0xFF14, 0x05);
+
+        assert_eq!(apu.sq1_frequency_msb(), 5);
+    }
+
+    #[test]
+    fn test_square1_frequency_combination() {
+        let mut apu = apu();
+
+        apu.write(0xFF13, 0xAB);
+        apu.write(0xFF14, 0x05);
+
+        assert_eq!(apu.sq1_frequency(), 0x05AB);
+    }
+
+    #[test]
+    fn test_square1_frequency_ignores_unused_bits() {
+        let mut apu = apu();
+
+        apu.write(0xFF13, 0x34);
+        apu.write(0xFF14, 0xF8);
+
+        assert_eq!(apu.sq1_frequency(), 0x0034);
+    }
+
+    #[test]
+    fn test_square1_trigger() {
+        let mut apu = apu();
+
+        assert!(!apu.sq1_trigger());
+
+        apu.write(0xFF14, 0x80);
+
+        assert!(apu.sq1_trigger());
+
+        apu.write(0xFF14, 0);
+
+        assert!(!apu.sq1_trigger());
+    }
+
+    // --------------------------------------------------
+    // Clone and debug tests
+    // --------------------------------------------------
+
+    #[test]
+    fn test_clone_preserves_registers() {
+        let mut original = apu();
+
+        original.write(0xFF12, 0xF3);
+        original.write(0xFF30, 0xAB);
+
+        let cloned = original.clone();
+
+        assert_eq!(cloned.read(0xFF12), 0xF3);
+        assert_eq!(cloned.read(0xFF30), 0xAB);
+    }
+
+    #[test]
+    fn test_constants() {
+        assert_eq!(APU_SAMPLE_RATE, 48_000);
+        assert_eq!(CPU_CLOCK, 4_194_304);
+    }
+}
