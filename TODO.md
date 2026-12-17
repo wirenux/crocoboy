@@ -156,7 +156,7 @@
 
 - [x] create the debug window only when `--debug`
 
-- [ ] add Super+R to reset the emulator (but keep the current ROM)
+- [x] add Super+R to reset the emulator (but keep the current ROM)
 
 - [-] fix ppu transparent problem (not an emulator problem)
 
