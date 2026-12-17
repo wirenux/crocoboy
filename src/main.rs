@@ -19,6 +19,8 @@ use minifb::{Key, Scale, Window, WindowOptions};
 
 use crocoboy::boot;
 
+mod audio;
+
 const SHADES: [u32; 4] = [0xE0F8D0, 0x88C070, 0x346856, 0x081820];
 
 const ART: &str = r##" _____________
@@ -143,6 +145,12 @@ KEYS:
 
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
+
+    let mut audio = if headless {
+        None
+    } else {
+        Some(audio::AudioPlayer::new())
+    };
 
     let mut debug_window = if headless || !debug_args {
         None
@@ -294,8 +302,14 @@ KEYS:
                 if max_frames.is_some_and(|m| frames_run >= m) {
                     break;
                 }
+
                 run_frame(&mut cpu, &mut bus);
                 frames_run += 1;
+
+                if let Some(audio) = audio.as_mut() {
+                    let samples = bus.apu.take_samples();
+                    audio.push_samples(&samples);
+                }
 
                 if turbo && start.elapsed() >= Duration::from_millis(16) {
                     break;

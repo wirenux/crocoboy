@@ -1,0 +1,64 @@
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use ringbuf::{
+    HeapRb,
+    traits::{Consumer, Producer, Split},
+};
+
+pub struct AudioPlayer {
+    _stream: cpal::Stream,
+    producer: ringbuf::HeapProd<f32>,
+}
+
+impl AudioPlayer {
+    pub fn new() -> Self {
+        let host = cpal::default_host();
+
+        let device = host
+            .default_output_device()
+            .expect("No audio output device found");
+
+        let supported_config = device
+            .default_output_config()
+            .expect("Failed to get audio output config");
+
+        let sample_format = supported_config.sample_format();
+        let config: cpal::StreamConfig = supported_config.into();
+
+        let channels = config.channels as usize;
+
+        let ring = HeapRb::<f32>::new(8192);
+        let (mut producer, mut consumer) = ring.split();
+
+        let stream = match sample_format {
+            cpal::SampleFormat::F32 => device
+                .build_output_stream(
+                    config,
+                    move |data: &mut [f32], _| {
+                        for frame in data.chunks_mut(channels) {
+                            let value = consumer.try_pop().unwrap_or(0.0);
+
+                            for channel in frame {
+                                *channel = value;
+                            }
+                        }
+                    },
+                    |err| eprintln!("Audio error: {err}"),
+                    None,
+                )
+                .expect("Failed to build audio stream"),
+            _ => panic!("Unsupported audio sample format"),
+        };
+
+        stream.play().expect("Failed to start audio stream");
+
+        Self {
+            _stream: stream,
+            producer,
+        }
+    }
+    pub fn push_samples(&mut self, samples: &[f32]) {
+        for &sample in samples {
+            let _ = self.producer.try_push(sample);
+        }
+    }
+}

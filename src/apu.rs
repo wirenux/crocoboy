@@ -12,6 +12,8 @@ pub struct Apu {
     sq2_timer: u16,
     sq2_duty_pos: u8,
     sq2_enabled: bool,
+    sample_accumulator: u32,
+    samples: Vec<f32>,
 }
 
 impl Apu {
@@ -26,6 +28,8 @@ impl Apu {
             sq2_timer: 0,
             sq2_duty_pos: 0,
             sq2_enabled: false,
+            sample_accumulator: 0,
+            samples: Vec::new(),
         }
     }
 
@@ -93,21 +97,39 @@ impl Apu {
     }
 
     pub fn tick(&mut self) {
-        if !self.sq2_enabled {
-            return;
-        }
+        if self.sq2_enabled {
+            if self.sq2_timer > 0 {
+                self.sq2_timer -= 1;
+            }
 
-        self.sq2_timer -= 1;
+            if self.sq2_timer == 0 {
+                self.sq2_timer = (2048 - self.sq2_frequency()) * 4;
 
-        if self.sq2_timer == 0 {
-            self.sq2_timer = (2048 - self.sq2_frequency()) * 4;
+                self.sq2_duty_pos += 1;
 
-            self.sq2_duty_pos += 1;
-
-            if self.sq2_duty_pos == 8 {
-                self.sq2_duty_pos = 0;
+                if self.sq2_duty_pos == 8 {
+                    self.sq2_duty_pos = 0;
+                }
             }
         }
+
+        self.sample_accumulator += APU_SAMPLE_RATE;
+
+        if self.sample_accumulator >= CPU_CLOCK {
+            self.sample_accumulator -= CPU_CLOCK;
+
+            let sample = if self.sq2_enabled {
+                if self.sq2_output() == 1 { 0.2 } else { -0.2 }
+            } else {
+                0.0
+            };
+
+            self.samples.push(sample);
+        }
+    }
+
+    pub fn take_samples(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.samples)
     }
 
     // Helper SQ1
@@ -640,5 +662,16 @@ mod tests {
         }
 
         assert_eq!(apu.sq2_output(), 0); // Position 1
+    }
+
+    #[test]
+    fn generates_audio_samples_at_48khz() {
+        let mut apu = Apu::new();
+
+        for _ in 0..CPU_CLOCK {
+            apu.tick();
+        }
+
+        assert_eq!(apu.take_samples().len(), APU_SAMPLE_RATE as usize);
     }
 }
