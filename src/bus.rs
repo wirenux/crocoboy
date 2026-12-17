@@ -273,6 +273,8 @@ impl Bus {
 
     fn advance(&mut self, cycles: u32) {
         for _ in 0..cycles {
+            self.apu.tick();
+
             let old = self.timer_signal();
             self.div_counter = self.div_counter.wrapping_add(1);
             let new = self.timer_signal();

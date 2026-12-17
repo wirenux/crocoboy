@@ -9,6 +9,9 @@ pub struct Apu {
     nr4: [u8; 5],
     nr5: [u8; 5],
     wave_ram: [u8; 16],
+    sq2_timer: u16,
+    sq2_duty_pos: u8,
+    sq2_enabled: bool,
 }
 
 impl Apu {
@@ -20,6 +23,9 @@ impl Apu {
             nr4: [0; 5],
             nr5: [0; 5],
             wave_ram: [0; 16],
+            sq2_timer: 0,
+            sq2_duty_pos: 0,
+            sq2_enabled: false,
         }
     }
 
@@ -61,7 +67,14 @@ impl Apu {
             0xFF16 => self.nr2[0] = value,
             0xFF17 => self.nr2[1] = value,
             0xFF18 => self.nr2[2] = value,
-            0xFF19 => self.nr2[3] = value,
+            0xFF19 => {
+                self.nr2[3] = value;
+
+                if value & 0b1000_0000 != 0 {
+                    self.sq2_enabled = true;
+                    self.sq2_timer = (2048 - self.sq2_frequency()) * 4;
+                }
+            }
             0xFF1A => self.nr3[0] = value,
             0xFF1B => self.nr3[1] = value,
             0xFF1C => self.nr3[2] = value,
@@ -79,7 +92,25 @@ impl Apu {
         };
     }
 
-    // Helper
+    pub fn tick(&mut self) {
+        if !self.sq2_enabled {
+            return;
+        }
+
+        self.sq2_timer -= 1;
+
+        if self.sq2_timer == 0 {
+            self.sq2_timer = (2048 - self.sq2_frequency()) * 4;
+
+            self.sq2_duty_pos += 1;
+
+            if self.sq2_duty_pos == 8 {
+                self.sq2_duty_pos = 0;
+            }
+        }
+    }
+
+    // Helper SQ1
     #[inline]
     pub const fn apu_volume_left(&self) -> u8 {
         (self.nr5[0] & 0b0111_0000) >> 4
@@ -173,6 +204,31 @@ impl Apu {
     #[inline]
     pub const fn sq1_frequency(&self) -> u16 {
         ((self.sq1_frequency_msb() as u16) << 8) | (self.sq1_frequency_lsb() as u16)
+    }
+
+    // SQ2
+    #[inline]
+    pub const fn sq2_duty(&self) -> u8 {
+        (self.nr2[0] & 0b1100_0000) >> 6
+    }
+
+    #[inline]
+    pub const fn sq2_frequency(&self) -> u16 {
+        (((self.nr2[3] & 0b0000_0111) as u16) << 8) | (self.nr2[2] as u16)
+    }
+
+    #[inline]
+    pub fn sq2_output(&self) -> u8 {
+        if !self.sq2_enabled {
+            return 0;
+        }
+
+        let patterns = [0b1000_0000, 0b1000_0001, 0b1110_0001, 0b0111_1110];
+        let pattern = patterns[self.sq2_duty() as usize];
+
+        let mask = 1u8 << self.sq2_duty_pos;
+
+        if pattern & mask != 0 { 1 } else { 0 }
     }
 }
 
@@ -547,5 +603,42 @@ mod tests {
     fn test_constants() {
         assert_eq!(APU_SAMPLE_RATE, 48_000);
         assert_eq!(CPU_CLOCK, 4_194_304);
+    }
+
+    #[test]
+    fn sq2_tick_advances_every_four_ticks() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF18, 0xFF);
+        apu.write(0xFF19, 0x87);
+
+        assert_eq!(apu.sq2_duty_pos, 0);
+
+        for _ in 0..3 {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq2_duty_pos, 0);
+
+        apu.tick();
+
+        assert_eq!(apu.sq2_duty_pos, 1);
+    }
+
+    #[test]
+    fn sq2_output_follows_duty_pattern() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF16, 0b1000_0000); // Duty 2
+        apu.write(0xFF18, 0xFF);
+        apu.write(0xFF19, 0x87); // Trigger
+
+        assert_eq!(apu.sq2_output(), 1); // Position 0
+
+        for _ in 0..4 {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq2_output(), 0); // Position 1
     }
 }
