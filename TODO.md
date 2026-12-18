@@ -102,8 +102,7 @@
 
 - [-] add vsync for old pc
 
-- [ ] create a gb rom that act as a home menu saying that we should so cmd+o to open a file
-    - [x] when no args are the menu.gb rom is running
+- [ ] create a home menu saying that the user should do cmd+o to open a file
     - [ ] add the text
     - [ ] add the logo
     - [ ] add a info menu when pressing the Select button

@@ -123,7 +123,7 @@ KEYS:
             eprintln!("Can't read {p}: {e}");
             process::exit(1)
         }),
-        None => MENU_ROM.to_vec(),
+        None => Vec::new(), // TODO: replace for menu
     };
 
     let rom_name = match &arg {
@@ -132,7 +132,7 @@ KEYS:
             .and_then(|n| n.to_str())
             .unwrap_or("Unknown")
             .to_string(),
-        None => "Menu".to_string(),
+        None => "".to_string(),
     };
 
     let cart = Cartridge::new(rom).unwrap_or_else(|e| {
