@@ -16,9 +16,13 @@ pub struct Apu {
     sq1_enabled: bool,
     sq1_length: u8,
     sq2_timer: u16,
+    sq1_volume: u8,
+    sq1_env_timer: u8,
     sq2_duty_pos: u8,
     sq2_enabled: bool,
     sq2_length: u8,
+    sq2_volume: u8,
+    sq2_env_timer: u8,
     sample_accumulator: u32,
     samples: Vec<f32>,
     frame_seq_counter: u16,
@@ -38,10 +42,14 @@ impl Apu {
             sq1_duty_pos: 0,
             sq1_enabled: false,
             sq1_length: 0,
+            sq1_volume: 0,
+            sq1_env_timer: 0,
             sq2_timer: 0,
             sq2_duty_pos: 0,
             sq2_enabled: false,
             sq2_length: 0,
+            sq2_volume: 0,
+            sq2_env_timer: 0,
             sample_accumulator: 0,
             samples: Vec::new(),
             frame_seq_counter: 0,
@@ -103,6 +111,14 @@ impl Apu {
                     if self.sq1_length == 0 {
                         self.sq1_length = 64;
                     }
+
+                    self.sq1_volume = self.sq1_env_volume();
+                    self.sq1_env_timer = if self.sq1_env_period() == 0 {
+                        8
+                    } else {
+                        self.sq1_env_period()
+                    };
+
                     self.sq1_timer = (2048 - self.sq1_frequency()) * 4;
                 }
             }
@@ -129,6 +145,14 @@ impl Apu {
                     if self.sq2_length == 0 {
                         self.sq2_length = 64;
                     }
+
+                    self.sq2_volume = self.sq2_env_volume();
+                    self.sq2_env_timer = if self.sq2_env_period() == 0 {
+                        8
+                    } else {
+                        self.sq2_env_period()
+                    };
+
                     self.sq2_timer = (2048 - self.sq2_frequency()) * 4;
                 }
             }
@@ -207,13 +231,8 @@ impl Apu {
 
             let mut sample = 0.0;
 
-            if self.sq1_enabled {
-                sample += if self.sq1_output() == 1 { 0.2 } else { -0.2 };
-            }
-
-            if self.sq2_enabled {
-                sample += if self.sq2_output() == 1 { 0.2 } else { -0.2 };
-            }
+            sample += self.sq1_output() as f32 * (self.sq1_volume as f32 / 15.0) * 0.2;
+            sample += self.sq2_output() as f32 * (self.sq2_volume as f32 / 15.0) * 0.2;
 
             self.samples.push(sample);
         }
@@ -243,7 +262,39 @@ impl Apu {
 
     fn clock_sweep(&mut self) {}
 
-    fn clock_envelope(&mut self) {}
+    fn clock_envelope(&mut self) {
+        if self.sq1_env_period() != 0 {
+            if self.sq1_env_timer > 0 {
+                self.sq1_env_timer -= 1;
+            }
+
+            if self.sq1_env_timer == 0 {
+                self.sq1_env_timer = self.sq1_env_period();
+
+                if self.sq1_env_add() && self.sq1_volume < 15 {
+                    self.sq1_volume += 1;
+                } else if !self.sq1_env_add() && self.sq1_volume > 0 {
+                    self.sq1_volume -= 1;
+                }
+            }
+        }
+
+        if self.sq2_env_period() != 0 {
+            if self.sq2_env_timer > 0 {
+                self.sq2_env_timer -= 1;
+            }
+
+            if self.sq2_env_timer == 0 {
+                self.sq2_env_timer = self.sq2_env_period();
+
+                if self.sq2_env_add() && self.sq2_volume < 15 {
+                    self.sq2_volume += 1;
+                } else if !self.sq2_env_add() && self.sq2_volume > 0 {
+                    self.sq2_volume -= 1;
+                }
+            }
+        }
+    }
 
     // Helper SQ1
     #[inline]
@@ -378,6 +429,21 @@ impl Apu {
     #[inline]
     pub const fn sq2_length_enable(&self) -> bool {
         (self.nr2[3] & 0b0100_0000) != 0
+    }
+
+    #[inline]
+    pub const fn sq2_env_volume(&self) -> u8 {
+        self.nr2[1] >> 4
+    }
+
+    #[inline]
+    pub const fn sq2_env_add(&self) -> bool {
+        ((self.nr2[1] & 0b0000_1000) >> 3) != 0
+    }
+
+    #[inline]
+    pub const fn sq2_env_period(&self) -> u8 {
+        self.nr2[1] & 0b0000_0111
     }
 
     #[inline]
@@ -976,5 +1042,90 @@ mod tests {
         apu.write(0xFF19, 0x80);
 
         assert_eq!(apu.sq2_length, 64);
+    }
+
+    #[test]
+    fn envelope_period_zero_keeps_volume() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0xF0); // volume 15, period 0
+        apu.write(0xFF14, 0x80);
+
+        for _ in 0..(8192 * 8 * 3) {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq1_volume, 15);
+    }
+
+    #[test]
+    fn sq1_envelope_decreases_volume() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0xF1); // volume 15, decrease, period 1
+        apu.write(0xFF14, 0x80);
+
+        for _ in 0..(8192 * 8) {
+            apu.tick(); // step 7 clocks the envelope once
+        }
+
+        assert_eq!(apu.sq1_volume, 14);
+    }
+
+    #[test]
+    fn sq1_envelope_stops_at_zero() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0x11); // volume 1, decrease, period 1
+        apu.write(0xFF14, 0x80);
+
+        for _ in 0..(8192 * 8 * 3) {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq1_volume, 0);
+    }
+
+    #[test]
+    fn sq1_envelope_stops_at_fifteen() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0xF9); // volume 15, add, period 1
+        apu.write(0xFF14, 0x80);
+
+        for _ in 0..(8192 * 8 * 2) {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq1_volume, 15);
+    }
+
+    #[test]
+    fn sq2_envelope_decreases_volume() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF17, 0xF1);
+        apu.write(0xFF19, 0x80);
+
+        for _ in 0..(8192 * 8) {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq2_volume, 14);
+    }
+
+    #[test]
+    fn volume_zero_channel_is_silent() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0x08); // volume 0, add mode keeps the DAC on
+        apu.write(0xFF13, 0xFF);
+        apu.write(0xFF14, 0x87);
+
+        for _ in 0..CPU_CLOCK {
+            apu.tick();
+        }
+
+        assert!(apu.take_samples().iter().all(|&s| s == 0.0));
     }
 }
