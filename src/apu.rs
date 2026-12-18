@@ -15,9 +15,12 @@ pub struct Apu {
     sq1_duty_pos: u8,
     sq1_enabled: bool,
     sq1_length: u8,
-    sq2_timer: u16,
     sq1_volume: u8,
     sq1_env_timer: u8,
+    sq1_sweep_shadow: u16,
+    sq1_sweep_timer: u8,
+    sq1_sweep_enabled: bool,
+    sq2_timer: u16,
     sq2_duty_pos: u8,
     sq2_enabled: bool,
     sq2_length: u8,
@@ -44,6 +47,9 @@ impl Apu {
             sq1_length: 0,
             sq1_volume: 0,
             sq1_env_timer: 0,
+            sq1_sweep_shadow: 0,
+            sq1_sweep_timer: 0,
+            sq1_sweep_enabled: false,
             sq2_timer: 0,
             sq2_duty_pos: 0,
             sq2_enabled: false,
@@ -108,6 +114,20 @@ impl Apu {
                     if self.sq1_dac_power() {
                         self.sq1_enabled = true;
                     }
+
+                    self.sq1_sweep_shadow = self.sq1_frequency();
+                    self.sq1_sweep_timer = if self.sq1_sweep_period() == 0 {
+                        8
+                    } else {
+                        self.sq1_sweep_period()
+                    };
+                    self.sq1_sweep_enabled =
+                        self.sq1_sweep_period() != 0 || self.sq1_sweep_shift() != 0;
+
+                    if self.sq1_sweep_shift() != 0 && self.sq1_sweep_calculate() > 2047 {
+                        self.sq1_enabled = false;
+                    }
+
                     if self.sq1_length == 0 {
                         self.sq1_length = 64;
                     }
@@ -260,7 +280,35 @@ impl Apu {
         }
     }
 
-    fn clock_sweep(&mut self) {}
+    fn clock_sweep(&mut self) {
+        if self.sq1_sweep_timer > 0 {
+            self.sq1_sweep_timer -= 1;
+        }
+
+        if self.sq1_sweep_timer == 0 {
+            self.sq1_sweep_timer = if self.sq1_sweep_period() == 0 {
+                8
+            } else {
+                self.sq1_sweep_period()
+            };
+
+            if self.sq1_sweep_enabled && self.sq1_sweep_period() != 0 {
+                let new_freq = self.sq1_sweep_calculate();
+
+                if new_freq > 2047 {
+                    self.sq1_enabled = false;
+                } else if self.sq1_sweep_shift() != 0 {
+                    self.sq1_sweep_shadow = new_freq;
+                    self.nr1[3] = new_freq as u8;
+                    self.nr1[4] = (self.nr1[4] & 0xF8) | ((new_freq >> 8) as u8 & 0x07);
+
+                    if self.sq1_sweep_calculate() > 2047 {
+                        self.sq1_enabled = false;
+                    }
+                }
+            }
+        }
+    }
 
     fn clock_envelope(&mut self) {
         if self.sq1_env_period() != 0 {
@@ -297,6 +345,16 @@ impl Apu {
     }
 
     // Helper SQ1
+    fn sq1_sweep_calculate(&self) -> u16 {
+        let delta = self.sq1_sweep_shadow >> self.sq1_sweep_shift();
+
+        if self.sq1_sweep_negate() {
+            self.sq1_sweep_shadow - delta
+        } else {
+            self.sq1_sweep_shadow + delta
+        }
+    }
+
     #[inline]
     pub const fn apu_volume_left(&self) -> u8 {
         (self.nr5[0] & 0b0111_0000) >> 4
@@ -1127,5 +1185,100 @@ mod tests {
         }
 
         assert!(apu.take_samples().iter().all(|&s| s == 0.0));
+    }
+
+    #[test]
+    fn sweep_up_raises_frequency() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF10, 0x11); // period 1, add, shift 1
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF13, 0x00);
+        apu.write(0xFF14, 0x84); // trigger, freq 0x400
+
+        for _ in 0..(8192 * 3) {
+            apu.tick(); // first sweep clock is step 2
+        }
+
+        assert_eq!(apu.sq1_frequency(), 0x600);
+    }
+
+    #[test]
+    fn sweep_down_lowers_frequency() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF10, 0x19); // period 1, negate, shift 1
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF13, 0x00);
+        apu.write(0xFF14, 0x84);
+
+        for _ in 0..(8192 * 3) {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq1_frequency(), 0x200);
+    }
+
+    #[test]
+    fn sweep_overflow_on_trigger_disables_channel() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF10, 0x11);
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF13, 0xFF);
+        apu.write(0xFF14, 0x87); // freq 0x7FF
+
+        assert!(!apu.sq1_enabled);
+    }
+
+    #[test]
+    fn sweep_second_check_disables_channel_early() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF10, 0x11);
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF13, 0x00);
+        apu.write(0xFF14, 0x85); // freq 0x500: 1920 now, 2880 after the next step
+        assert!(apu.sq1_enabled);
+
+        for _ in 0..(8192 * 3) {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq1_frequency(), 0x780);
+        assert!(!apu.sq1_enabled);
+    }
+
+    #[test]
+    fn sweep_period_zero_keeps_frequency() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF10, 0x01); // period 0, add, shift 1
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF13, 0x00);
+        apu.write(0xFF14, 0x84);
+
+        for _ in 0..(8192 * 8 * 3) {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq1_frequency(), 0x400);
+        assert!(apu.sq1_enabled);
+    }
+
+    #[test]
+    fn sweep_writeback_keeps_length_enable() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF10, 0x11);
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF13, 0x00);
+        apu.write(0xFF14, 0xC4); // trigger + length enable, freq 0x400
+
+        for _ in 0..(8192 * 3) {
+            apu.tick();
+        }
+
+        assert!(apu.sq1_length_enable());
     }
 }

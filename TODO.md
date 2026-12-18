@@ -117,12 +117,12 @@
     - [x] add audio output
     - [x] fix output sample rate (48 kHz)
     - [x] frame sequencer (512 Hz)
-    - [ ] sq wave ch 1
+    - [x] sq wave ch 1
         - [x] frequency, duty, trigger
         - [x] mixed into output
         - [x] length counter
         - [x] volume envelope
-        - [ ] frequency sweep
+        - [x] frequency sweep
         - [x] DAC power check
     - [x] sq wave ch 2
         - [x] frequency, duty, trigger
