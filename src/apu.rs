@@ -1,6 +1,7 @@
 const APU_SAMPLE_RATE: u32 = 48_000;
 const CPU_CLOCK: u32 = 4_194_304;
 const DUTY_PATTERNS: [u8; 4] = [0b1000_0000, 0b1000_0001, 0b1110_0001, 0b0111_1110];
+const FRAME_SEQUENCER_PERIOD: u16 = 8192;
 
 #[derive(Clone, Debug, Default)]
 pub struct Apu {
@@ -18,6 +19,8 @@ pub struct Apu {
     sq2_enabled: bool,
     sample_accumulator: u32,
     samples: Vec<f32>,
+    frame_seq_counter: u16,
+    frame_seq_step: u8,
 }
 
 impl Apu {
@@ -37,6 +40,8 @@ impl Apu {
             sq2_enabled: false,
             sample_accumulator: 0,
             samples: Vec::new(),
+            frame_seq_counter: 0,
+            frame_seq_step: 0,
         }
     }
 
@@ -72,24 +77,40 @@ impl Apu {
         match address {
             0xFF10 => self.nr1[0] = value,
             0xFF11 => self.nr1[1] = value,
-            0xFF12 => self.nr1[2] = value,
+            0xFF12 => {
+                self.nr1[2] = value;
+
+                if !self.sq1_dac_power() {
+                    self.sq1_enabled = false;
+                }
+            }
             0xFF13 => self.nr1[3] = value,
             0xFF14 => {
                 self.nr1[4] = value;
 
                 if value & 0b1000_0000 != 0 {
-                    self.sq1_enabled = true;
+                    if self.sq1_dac_power() {
+                        self.sq1_enabled = true;
+                    }
                     self.sq1_timer = (2048 - self.sq1_frequency()) * 4;
                 }
             }
             0xFF16 => self.nr2[0] = value,
-            0xFF17 => self.nr2[1] = value,
+            0xFF17 => {
+                self.nr2[1] = value;
+
+                if !self.sq2_dac_power() {
+                    self.sq2_enabled = false;
+                }
+            }
             0xFF18 => self.nr2[2] = value,
             0xFF19 => {
                 self.nr2[3] = value;
 
                 if value & 0b1000_0000 != 0 {
-                    self.sq2_enabled = true;
+                    if self.sq2_dac_power() {
+                        self.sq2_enabled = true;
+                    }
                     self.sq2_timer = (2048 - self.sq2_frequency()) * 4;
                 }
             }
@@ -143,6 +164,24 @@ impl Apu {
             }
         }
 
+        self.frame_seq_counter += 1;
+
+        if self.frame_seq_counter >= FRAME_SEQUENCER_PERIOD {
+            self.frame_seq_counter = 0;
+
+            match self.frame_seq_step {
+                0 | 4 => self.clock_length(),
+                2 | 6 => {
+                    self.clock_length();
+                    self.clock_sweep();
+                }
+                7 => self.clock_envelope(),
+                _ => {}
+            }
+
+            self.frame_seq_step = (self.frame_seq_step + 1) % 8;
+        }
+
         self.sample_accumulator += APU_SAMPLE_RATE;
 
         if self.sample_accumulator >= CPU_CLOCK {
@@ -165,6 +204,12 @@ impl Apu {
     pub fn take_samples(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.samples)
     }
+
+    fn clock_length(&mut self) {}
+
+    fn clock_sweep(&mut self) {}
+
+    fn clock_envelope(&mut self) {}
 
     // Helper SQ1
     #[inline]
@@ -284,6 +329,11 @@ impl Apu {
     #[inline]
     pub const fn sq2_frequency(&self) -> u16 {
         (((self.nr2[3] & 0b0000_0111) as u16) << 8) | (self.nr2[2] as u16)
+    }
+
+    #[inline]
+    pub const fn sq2_dac_power(&self) -> bool {
+        (self.nr2[1] & 0b1111_1000) != 0
     }
 
     #[inline]
@@ -677,6 +727,7 @@ mod tests {
     fn sq2_tick_advances_every_four_ticks() {
         let mut apu = Apu::new();
 
+        apu.write(0xFF17, 0xF0);
         apu.write(0xFF18, 0xFF);
         apu.write(0xFF19, 0x87);
 
@@ -697,6 +748,7 @@ mod tests {
     fn sq1_tick_advances_every_four_ticks() {
         let mut apu = Apu::new();
 
+        apu.write(0xFF12, 0xF0);
         apu.write(0xFF13, 0xFF);
         apu.write(0xFF14, 0x87); // SQ1: trigger, freq 0x7FF (period 4)
         apu.write(0xFF18, 0x00);
@@ -714,6 +766,7 @@ mod tests {
         let mut apu = Apu::new();
 
         apu.write(0xFF16, 0b1000_0000); // Duty 2
+        apu.write(0xFF17, 0xF0); // DAC on
         apu.write(0xFF18, 0xFF);
         apu.write(0xFF19, 0x87); // Trigger
 
@@ -735,5 +788,67 @@ mod tests {
         }
 
         assert_eq!(apu.take_samples().len(), APU_SAMPLE_RATE as usize);
+    }
+
+    #[test]
+    fn sq1_trigger_with_dac_off_stays_disabled() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF14, 0x80);
+
+        assert!(!apu.sq1_enabled);
+    }
+
+    #[test]
+    fn sq1_trigger_with_dac_on_enables() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF14, 0x80);
+
+        assert!(apu.sq1_enabled);
+    }
+
+    #[test]
+    fn sq1_dac_off_disables_running_channel() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF14, 0x80);
+        assert!(apu.sq1_enabled);
+
+        apu.write(0xFF12, 0x00);
+        assert!(!apu.sq1_enabled);
+    }
+
+    #[test]
+    fn sq2_trigger_with_dac_off_stays_disabled() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF19, 0x80);
+
+        assert!(!apu.sq2_enabled);
+    }
+
+    #[test]
+    fn sq2_trigger_with_dac_on_enables() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF17, 0xF0);
+        apu.write(0xFF19, 0x80);
+
+        assert!(apu.sq2_enabled);
+    }
+
+    #[test]
+    fn sq2_dac_off_disables_running_channel() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF17, 0xF0);
+        apu.write(0xFF19, 0x80);
+        assert!(apu.sq2_enabled);
+
+        apu.write(0xFF17, 0x00);
+        assert!(!apu.sq2_enabled);
     }
 }

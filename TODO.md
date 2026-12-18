@@ -116,20 +116,20 @@
     - [x] add write
     - [x] add audio output
     - [x] fix output sample rate (48 kHz)
-    - [ ] frame sequencer (512 Hz)
+    - [x] frame sequencer (512 Hz)
     - [ ] sq wave ch 1
         - [x] frequency, duty, trigger
         - [x] mixed into output
         - [ ] length counter
         - [ ] volume envelope
         - [ ] frequency sweep
-        - [ ] DAC power check
+        - [x] DAC power check
     - [ ] sq wave ch 2
         - [x] frequency, duty, trigger
         - [x] mixed into output
         - [ ] length counter
         - [ ] volume envelope
-        - [ ] DAC power check
+        - [x] DAC power check
     - [ ] NR50 / NR51 / NR52 (master volume, panning, power, status bits)
     - [ ] wave ch
     - [ ] noise ch
