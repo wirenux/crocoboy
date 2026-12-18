@@ -18,8 +18,19 @@ impl AudioPlayer {
             .expect("No audio output device found");
 
         let supported_config = device
-            .default_output_config()
-            .expect("Failed to get audio output config");
+            .supported_output_configs()
+            .expect("Failed to query audio configs")
+            .find(|c| {
+                c.sample_format() == cpal::SampleFormat::F32
+                    && c.min_sample_rate() <= 48_000
+                    && c.max_sample_rate() >= 48_000
+            })
+            .map(|c| c.with_sample_rate(48_000))
+            .unwrap_or_else(|| {
+                device
+                    .default_output_config()
+                    .expect("Failed to get audio output config")
+            });
 
         let sample_format = supported_config.sample_format();
         let config: cpal::StreamConfig = supported_config.into();
