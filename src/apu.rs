@@ -1,5 +1,6 @@
 const APU_SAMPLE_RATE: u32 = 48_000;
 const CPU_CLOCK: u32 = 4_194_304;
+const DUTY_PATTERNS: [u8; 4] = [0b1000_0000, 0b1000_0001, 0b1110_0001, 0b0111_1110];
 
 #[derive(Clone, Debug, Default)]
 pub struct Apu {
@@ -9,6 +10,9 @@ pub struct Apu {
     nr4: [u8; 5],
     nr5: [u8; 5],
     wave_ram: [u8; 16],
+    sq1_timer: u16,
+    sq1_duty_pos: u8,
+    sq1_enabled: bool,
     sq2_timer: u16,
     sq2_duty_pos: u8,
     sq2_enabled: bool,
@@ -25,6 +29,9 @@ impl Apu {
             nr4: [0; 5],
             nr5: [0; 5],
             wave_ram: [0; 16],
+            sq1_timer: 0,
+            sq1_duty_pos: 0,
+            sq1_enabled: false,
             sq2_timer: 0,
             sq2_duty_pos: 0,
             sq2_enabled: false,
@@ -67,7 +74,14 @@ impl Apu {
             0xFF11 => self.nr1[1] = value,
             0xFF12 => self.nr1[2] = value,
             0xFF13 => self.nr1[3] = value,
-            0xFF14 => self.nr1[4] = value,
+            0xFF14 => {
+                self.nr1[4] = value;
+
+                if value & 0b1000_0000 != 0 {
+                    self.sq1_enabled = true;
+                    self.sq1_timer = (2048 - self.sq1_frequency()) * 4;
+                }
+            }
             0xFF16 => self.nr2[0] = value,
             0xFF17 => self.nr2[1] = value,
             0xFF18 => self.nr2[2] = value,
@@ -97,6 +111,22 @@ impl Apu {
     }
 
     pub fn tick(&mut self) {
+        if self.sq1_enabled {
+            if self.sq1_timer > 0 {
+                self.sq1_timer -= 1;
+            }
+
+            if self.sq1_timer == 0 {
+                self.sq1_timer = (2048 - self.sq1_frequency()) * 4;
+
+                self.sq1_duty_pos += 1;
+
+                if self.sq1_duty_pos == 8 {
+                    self.sq1_duty_pos = 0;
+                }
+            }
+        }
+
         if self.sq2_enabled {
             if self.sq2_timer > 0 {
                 self.sq2_timer -= 1;
@@ -118,11 +148,15 @@ impl Apu {
         if self.sample_accumulator >= CPU_CLOCK {
             self.sample_accumulator -= CPU_CLOCK;
 
-            let sample = if self.sq2_enabled {
-                if self.sq2_output() == 1 { 0.2 } else { -0.2 }
-            } else {
-                0.0
-            };
+            let mut sample = 0.0;
+
+            if self.sq1_enabled {
+                sample += if self.sq1_output() == 1 { 0.2 } else { -0.2 };
+            }
+
+            if self.sq2_enabled {
+                sample += if self.sq2_output() == 1 { 0.2 } else { -0.2 };
+            }
 
             self.samples.push(sample);
         }
@@ -228,6 +262,19 @@ impl Apu {
         ((self.sq1_frequency_msb() as u16) << 8) | (self.sq1_frequency_lsb() as u16)
     }
 
+    #[inline]
+    pub fn sq1_output(&self) -> u8 {
+        if !self.sq1_enabled {
+            return 0;
+        }
+
+        let pattern = DUTY_PATTERNS[self.sq1_duty() as usize];
+
+        let mask = 1u8 << self.sq1_duty_pos;
+
+        if pattern & mask != 0 { 1 } else { 0 }
+    }
+
     // SQ2
     #[inline]
     pub const fn sq2_duty(&self) -> u8 {
@@ -245,8 +292,7 @@ impl Apu {
             return 0;
         }
 
-        let patterns = [0b1000_0000, 0b1000_0001, 0b1110_0001, 0b0111_1110];
-        let pattern = patterns[self.sq2_duty() as usize];
+        let pattern = DUTY_PATTERNS[self.sq2_duty() as usize];
 
         let mask = 1u8 << self.sq2_duty_pos;
 
@@ -645,6 +691,22 @@ mod tests {
         apu.tick();
 
         assert_eq!(apu.sq2_duty_pos, 1);
+    }
+
+    #[test]
+    fn sq1_tick_advances_every_four_ticks() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF13, 0xFF);
+        apu.write(0xFF14, 0x87); // SQ1: trigger, freq 0x7FF (period 4)
+        apu.write(0xFF18, 0x00);
+        apu.write(0xFF19, 0x80); // SQ2: trigger, freq 0 (period 8192)
+
+        for _ in 0..8 {
+            apu.tick();
+        }
+
+        assert_eq!(apu.sq1_duty_pos, 2);
     }
 
     #[test]

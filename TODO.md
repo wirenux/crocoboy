@@ -115,8 +115,22 @@
     - [x] add read
     - [x] add write
     - [x] add audio output
+    - [x] fix output sample rate (48 kHz)
+    - [ ] frame sequencer (512 Hz)
     - [ ] sq wave ch 1
-    - [x] sq wave ch 2
+        - [x] frequency, duty, trigger
+        - [x] mixed into output
+        - [ ] length counter
+        - [ ] volume envelope
+        - [ ] frequency sweep
+        - [ ] DAC power check
+    - [ ] sq wave ch 2
+        - [x] frequency, duty, trigger
+        - [x] mixed into output
+        - [ ] length counter
+        - [ ] volume envelope
+        - [ ] DAC power check
+    - [ ] NR50 / NR51 / NR52 (master volume, panning, power, status bits)
     - [ ] wave ch
     - [ ] noise ch
 
@@ -141,6 +155,7 @@
 
 - [x] add a fake boot loader (the classic scrolling text)
     - [ ] add sound to it
+    - [ ] make a controller action skip the animation
 
 - [x] turbo mode (a real one) (x4)
 
