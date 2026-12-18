@@ -195,9 +195,9 @@ pass `instr_timing.gb`
 
 have mbc1
 
-ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it & debug hard ppu concept & for debugging timing related bug
+ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it & debug hard ppu concept & for debugging timing related bug & plan apu implementation (but all code is written by me)
 
-fun fact: used link cxable to get cpu test result because i didn't have a screen at the moment
+fun fact: used link cable to get cpu test result because i didn't have a screen at the moment
 
 /!\ on wayland you might need to do `env WAYLAND_DISPLAY= crocoboy <roms.gb>`
 
