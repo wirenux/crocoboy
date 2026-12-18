@@ -120,14 +120,14 @@
     - [ ] sq wave ch 1
         - [x] frequency, duty, trigger
         - [x] mixed into output
-        - [ ] length counter
+        - [x] length counter
         - [ ] volume envelope
         - [ ] frequency sweep
         - [x] DAC power check
     - [ ] sq wave ch 2
         - [x] frequency, duty, trigger
         - [x] mixed into output
-        - [ ] length counter
+        - [x] length counter
         - [ ] volume envelope
         - [x] DAC power check
     - [ ] NR50 / NR51 / NR52 (master volume, panning, power, status bits)

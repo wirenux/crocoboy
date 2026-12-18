@@ -14,9 +14,11 @@ pub struct Apu {
     sq1_timer: u16,
     sq1_duty_pos: u8,
     sq1_enabled: bool,
+    sq1_length: u8,
     sq2_timer: u16,
     sq2_duty_pos: u8,
     sq2_enabled: bool,
+    sq2_length: u8,
     sample_accumulator: u32,
     samples: Vec<f32>,
     frame_seq_counter: u16,
@@ -35,9 +37,11 @@ impl Apu {
             sq1_timer: 0,
             sq1_duty_pos: 0,
             sq1_enabled: false,
+            sq1_length: 0,
             sq2_timer: 0,
             sq2_duty_pos: 0,
             sq2_enabled: false,
+            sq2_length: 0,
             sample_accumulator: 0,
             samples: Vec::new(),
             frame_seq_counter: 0,
@@ -76,7 +80,11 @@ impl Apu {
     pub fn write(&mut self, address: u16, value: u8) {
         match address {
             0xFF10 => self.nr1[0] = value,
-            0xFF11 => self.nr1[1] = value,
+            0xFF11 => {
+                self.nr1[1] = value;
+
+                self.sq1_length = 64 - self.sq1_length_load();
+            }
             0xFF12 => {
                 self.nr1[2] = value;
 
@@ -92,10 +100,17 @@ impl Apu {
                     if self.sq1_dac_power() {
                         self.sq1_enabled = true;
                     }
+                    if self.sq1_length == 0 {
+                        self.sq1_length = 64;
+                    }
                     self.sq1_timer = (2048 - self.sq1_frequency()) * 4;
                 }
             }
-            0xFF16 => self.nr2[0] = value,
+            0xFF16 => {
+                self.nr2[0] = value;
+
+                self.sq2_length = 64 - self.sq2_length_load();
+            }
             0xFF17 => {
                 self.nr2[1] = value;
 
@@ -110,6 +125,9 @@ impl Apu {
                 if value & 0b1000_0000 != 0 {
                     if self.sq2_dac_power() {
                         self.sq2_enabled = true;
+                    }
+                    if self.sq2_length == 0 {
+                        self.sq2_length = 64;
                     }
                     self.sq2_timer = (2048 - self.sq2_frequency()) * 4;
                 }
@@ -205,7 +223,23 @@ impl Apu {
         std::mem::take(&mut self.samples)
     }
 
-    fn clock_length(&mut self) {}
+    fn clock_length(&mut self) {
+        if self.sq1_length_enable() && self.sq1_length > 0 {
+            self.sq1_length -= 1;
+
+            if self.sq1_length == 0 {
+                self.sq1_enabled = false;
+            }
+        }
+
+        if self.sq2_length_enable() && self.sq2_length > 0 {
+            self.sq2_length -= 1;
+
+            if self.sq2_length == 0 {
+                self.sq2_enabled = false;
+            }
+        }
+    }
 
     fn clock_sweep(&mut self) {}
 
@@ -334,6 +368,16 @@ impl Apu {
     #[inline]
     pub const fn sq2_dac_power(&self) -> bool {
         (self.nr2[1] & 0b1111_1000) != 0
+    }
+
+    #[inline]
+    pub const fn sq2_length_load(&self) -> u8 {
+        self.nr2[0] & 0b0011_1111
+    }
+
+    #[inline]
+    pub const fn sq2_length_enable(&self) -> bool {
+        (self.nr2[3] & 0b0100_0000) != 0
     }
 
     #[inline]
@@ -850,5 +894,87 @@ mod tests {
 
         apu.write(0xFF17, 0x00);
         assert!(!apu.sq2_enabled);
+    }
+
+    #[test]
+    fn sq1_length_expires_channel() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF11, 0x3F); // length counter = 1
+        apu.write(0xFF14, 0xC0); // trigger + length enable
+        assert!(apu.sq1_enabled);
+
+        for _ in 0..8192 {
+            apu.tick(); // step 0 clocks length
+        }
+
+        assert!(!apu.sq1_enabled);
+    }
+
+    #[test]
+    fn sq1_length_disabled_keeps_playing() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF11, 0x3F);
+        apu.write(0xFF14, 0x80); // trigger, length NOT enabled
+
+        for _ in 0..(8192 * 8) {
+            apu.tick();
+        }
+
+        assert!(apu.sq1_enabled);
+    }
+
+    #[test]
+    fn sq1_trigger_reloads_zero_length() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF14, 0x80);
+
+        assert_eq!(apu.sq1_length, 64);
+    }
+
+    #[test]
+    fn sq2_length_expires_channel() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF17, 0xF0);
+        apu.write(0xFF16, 0x3F);
+        apu.write(0xFF19, 0xC0);
+        assert!(apu.sq2_enabled);
+
+        for _ in 0..8192 {
+            apu.tick();
+        }
+
+        assert!(!apu.sq2_enabled);
+    }
+
+    #[test]
+    fn sq2_length_disabled_keeps_playing() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF17, 0xF0);
+        apu.write(0xFF16, 0x3F);
+        apu.write(0xFF19, 0x80);
+
+        for _ in 0..(8192 * 8) {
+            apu.tick();
+        }
+
+        assert!(apu.sq2_enabled);
+    }
+
+    #[test]
+    fn sq2_trigger_reloads_zero_length() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF17, 0xF0);
+        apu.write(0xFF19, 0x80);
+
+        assert_eq!(apu.sq2_length, 64);
     }
 }
