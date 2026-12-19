@@ -130,7 +130,7 @@
         - [x] volume envelope
         - [x] DAC power check
     - [ ] NR50 / NR51 / NR52 (master volume, panning, power, status bits)
-    - [ ] wave ch
+    - [x] wave ch
     - [ ] noise ch
 
 - [x] support controller (with `gilrs`)
@@ -200,7 +200,9 @@
 
 # readme
 
-say that some of the opcode are from an old project so it was fast
+say that some of the opcode are from an old project so it was fast ?
+
+think about what to put in the phantom & blog screenshots
 
 can use all dpad key at ounce
 

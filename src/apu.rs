@@ -30,6 +30,10 @@ pub struct Apu {
     samples: Vec<f32>,
     frame_seq_counter: u16,
     frame_seq_step: u8,
+    wave_enabled: bool,
+    wave_timer: u16,
+    wave_pos: u16,
+    wave_length: u16,
 }
 
 impl Apu {
@@ -60,6 +64,10 @@ impl Apu {
             samples: Vec::new(),
             frame_seq_counter: 0,
             frame_seq_step: 0,
+            wave_enabled: false,
+            wave_timer: 0,
+            wave_pos: 0,
+            wave_length: 0,
         }
     }
 
@@ -176,11 +184,36 @@ impl Apu {
                     self.sq2_timer = (2048 - self.sq2_frequency()) * 4;
                 }
             }
-            0xFF1A => self.nr3[0] = value,
-            0xFF1B => self.nr3[1] = value,
+            0xFF1A => {
+                self.nr3[0] = value;
+
+                if !self.wave_dac_power() {
+                    self.wave_enabled = false;
+                }
+            }
+            0xFF1B => {
+                self.nr3[1] = value;
+
+                self.wave_length = 256 - value as u16;
+            }
             0xFF1C => self.nr3[2] = value,
             0xFF1D => self.nr3[3] = value,
-            0xFF1E => self.nr3[4] = value,
+            0xFF1E => {
+                self.nr3[4] = value;
+
+                if value & 0b1000_0000 != 0 {
+                    if self.wave_dac_power() {
+                        self.wave_enabled = true;
+                    }
+
+                    if self.wave_length == 0 {
+                        self.wave_length = 256;
+                    }
+
+                    self.wave_timer = (2048 - self.wave_frequency()) * 2;
+                    self.wave_pos = 0;
+                }
+            }
             0xFF20 => self.nr4[1] = value,
             0xFF21 => self.nr4[2] = value,
             0xFF22 => self.nr4[3] = value,
@@ -226,6 +259,17 @@ impl Apu {
             }
         }
 
+        if self.wave_enabled {
+            if self.wave_timer > 0 {
+                self.wave_timer -= 1;
+            }
+
+            if self.wave_timer == 0 {
+                self.wave_timer = (2048 - self.wave_frequency()) * 2;
+                self.wave_pos = (self.wave_pos + 1) % 32;
+            }
+        }
+
         self.frame_seq_counter += 1;
 
         if self.frame_seq_counter >= FRAME_SEQUENCER_PERIOD {
@@ -253,6 +297,7 @@ impl Apu {
 
             sample += self.sq1_output() as f32 * (self.sq1_volume as f32 / 15.0) * 0.2;
             sample += self.sq2_output() as f32 * (self.sq2_volume as f32 / 15.0) * 0.2;
+            sample += self.wave_output() as f32 / 15.0 * 0.2;
 
             self.samples.push(sample);
         }
@@ -276,6 +321,14 @@ impl Apu {
 
             if self.sq2_length == 0 {
                 self.sq2_enabled = false;
+            }
+        }
+
+        if self.wave_length_enable() && self.wave_length > 0 {
+            self.wave_length -= 1;
+
+            if self.wave_length == 0 {
+                self.wave_enabled = false;
             }
         }
     }
@@ -515,6 +568,51 @@ impl Apu {
         let mask = 1u8 << self.sq2_duty_pos;
 
         if pattern & mask != 0 { 1 } else { 0 }
+    }
+
+    // WAVE
+    #[inline]
+    pub const fn wave_dac_power(&self) -> bool {
+        (self.nr3[0] & 0b1000_0000) != 0
+    }
+
+    #[inline]
+    pub const fn wave_length_load(&self) -> u8 {
+        self.nr3[1]
+    }
+
+    #[inline]
+    pub const fn wave_volume_code(&self) -> u8 {
+        (self.nr3[2] & 0b0110_0000) >> 5
+    }
+
+    #[inline]
+    pub const fn wave_frequency(&self) -> u16 {
+        (((self.nr3[4] & 0b0000_0111) as u16) << 8) | (self.nr3[3] as u16)
+    }
+
+    #[inline]
+    pub const fn wave_length_enable(&self) -> bool {
+        (self.nr3[4] & 0b0100_0000) != 0
+    }
+
+    #[inline]
+    pub fn wave_output(&self) -> u8 {
+        if !self.wave_enabled {
+            return 0;
+        }
+
+        let byte = self.wave_ram[(self.wave_pos / 2) as usize];
+        let nibble = if self.wave_pos.is_multiple_of(2) {
+            byte >> 4
+        } else {
+            byte & 0x0F
+        };
+
+        match self.wave_volume_code() {
+            0 => 0,
+            code => nibble >> (code - 1),
+        }
     }
 }
 
@@ -1280,5 +1378,194 @@ mod tests {
         }
 
         assert!(apu.sq1_length_enable());
+    }
+
+    // --------------------------------------------------
+    // Wave channel tests
+    // --------------------------------------------------
+
+    #[test]
+    fn wave_length_load_is_256_minus_value() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1B, 0x00);
+        assert_eq!(apu.wave_length, 256);
+
+        apu.write(0xFF1B, 0xFF);
+        assert_eq!(apu.wave_length, 1);
+    }
+
+    #[test]
+    fn wave_trigger_with_dac_off_stays_disabled() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1E, 0x80);
+
+        assert!(!apu.wave_enabled);
+    }
+
+    #[test]
+    fn wave_trigger_with_dac_on_enables() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1E, 0x80);
+
+        assert!(apu.wave_enabled);
+    }
+
+    #[test]
+    fn wave_dac_off_disables_running_channel() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1E, 0x80);
+        assert!(apu.wave_enabled);
+
+        apu.write(0xFF1A, 0x00);
+        assert!(!apu.wave_enabled);
+    }
+
+    #[test]
+    fn wave_trigger_reloads_zero_length() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1E, 0x80);
+
+        assert_eq!(apu.wave_length, 256);
+    }
+
+    #[test]
+    fn wave_trigger_resets_position() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1D, 0xFF);
+        apu.write(0xFF1E, 0x87); // period 2
+        for _ in 0..6 {
+            apu.tick();
+        }
+        assert_ne!(apu.wave_pos, 0);
+
+        apu.write(0xFF1E, 0x87); // retrigger
+        assert_eq!(apu.wave_pos, 0);
+    }
+
+    #[test]
+    fn wave_tick_advances_every_two_ticks_at_max_frequency() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1D, 0xFF);
+        apu.write(0xFF1E, 0x87); // freq 0x7FF: period (2048 - 2047) * 2 = 2
+
+        assert_eq!(apu.wave_pos, 0);
+
+        apu.tick();
+        assert_eq!(apu.wave_pos, 0);
+
+        apu.tick();
+        assert_eq!(apu.wave_pos, 1);
+    }
+
+    #[test]
+    fn wave_position_wraps_after_32_steps() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1D, 0xFF);
+        apu.write(0xFF1E, 0x87); // period 2
+
+        for _ in 0..62 {
+            apu.tick();
+        }
+        assert_eq!(apu.wave_pos, 31);
+
+        for _ in 0..2 {
+            apu.tick();
+        }
+        assert_eq!(apu.wave_pos, 0);
+    }
+
+    #[test]
+    fn wave_reads_high_nibble_first() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF30, 0xAB);
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1C, 0b0010_0000); // volume code 1 (100%)
+        apu.write(0xFF1D, 0xFF);
+        apu.write(0xFF1E, 0x87);
+
+        assert_eq!(apu.wave_output(), 0xA); // position 0: high nibble
+
+        for _ in 0..2 {
+            apu.tick();
+        }
+
+        assert_eq!(apu.wave_output(), 0xB); // position 1: low nibble
+    }
+
+    #[test]
+    fn wave_volume_codes_shift_the_sample() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF30, 0xF0); // position 0 = 15
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1E, 0x80);
+
+        apu.write(0xFF1C, 0b0000_0000); // code 0: mute
+        assert_eq!(apu.wave_output(), 0);
+
+        apu.write(0xFF1C, 0b0010_0000); // code 1: 100%
+        assert_eq!(apu.wave_output(), 15);
+
+        apu.write(0xFF1C, 0b0100_0000); // code 2: 50%
+        assert_eq!(apu.wave_output(), 7);
+
+        apu.write(0xFF1C, 0b0110_0000); // code 3: 25%
+        assert_eq!(apu.wave_output(), 3);
+    }
+
+    #[test]
+    fn wave_output_is_zero_when_disabled() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF30, 0xF0);
+        apu.write(0xFF1C, 0b0010_0000);
+
+        assert_eq!(apu.wave_output(), 0);
+    }
+
+    #[test]
+    fn wave_length_expires_channel() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1B, 0xFF); // length counter = 1
+        apu.write(0xFF1E, 0xC0); // trigger + length enable
+        assert!(apu.wave_enabled);
+
+        for _ in 0..8192 {
+            apu.tick(); // step 0 clocks length
+        }
+
+        assert!(!apu.wave_enabled);
+    }
+
+    #[test]
+    fn wave_length_disabled_keeps_playing() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF1A, 0x80);
+        apu.write(0xFF1B, 0xFF);
+        apu.write(0xFF1E, 0x80); // trigger, length NOT enabled
+
+        for _ in 0..(8192 * 8) {
+            apu.tick();
+        }
+
+        assert!(apu.wave_enabled);
     }
 }
