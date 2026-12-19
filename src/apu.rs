@@ -3,7 +3,7 @@ const CPU_CLOCK: u32 = 4_194_304;
 const DUTY_PATTERNS: [u8; 4] = [0b1000_0000, 0b1000_0001, 0b1110_0001, 0b0111_1110];
 const FRAME_SEQUENCER_PERIOD: u16 = 8192;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Apu {
     nr1: [u8; 5],
     nr2: [u8; 5],
@@ -40,6 +40,7 @@ pub struct Apu {
     noise_length: u8,
     noise_volume: u8,
     noise_env_timer: u8,
+    powered: bool,
 }
 
 impl Apu {
@@ -49,7 +50,7 @@ impl Apu {
             nr2: [0; 5],
             nr3: [0; 5],
             nr4: [0; 5],
-            nr5: [0; 5],
+            nr5: [0x77, 0xF3, 0, 0, 0],
             wave_ram: [0; 16],
             sq1_timer: 0,
             sq1_duty_pos: 0,
@@ -80,6 +81,7 @@ impl Apu {
             noise_length: 0,
             noise_volume: 0,
             noise_env_timer: 0,
+            powered: true,
         }
     }
 
@@ -105,13 +107,17 @@ impl Apu {
             0xFF23 => self.nr4[4],
             0xFF24 => self.nr5[0],
             0xFF25 => self.nr5[1],
-            0xFF26 => self.nr5[2],
+            0xFF26 => ((self.powered as u8) << 7) | 0x70 | self.channel_status(),
             0xFF30..=0xFF3F => self.wave_ram[(address - 0xFF30) as usize],
             _ => 0xFF,
         }
     }
 
     pub fn write(&mut self, address: u16, value: u8) {
+        if !self.powered && (0xFF10..=0xFF25).contains(&address) {
+            return;
+        }
+
         match address {
             0xFF10 => self.nr1[0] = value,
             0xFF11 => {
@@ -264,13 +270,39 @@ impl Apu {
             }
             0xFF24 => self.nr5[0] = value,
             0xFF25 => self.nr5[1] = value,
-            0xFF26 => self.nr5[2] = value,
+            0xFF26 => {
+                let on = value & 0x80 != 0;
+                if self.powered && !on {
+                    self.power_off();
+                } else if !self.powered && on {
+                    self.frame_seq_counter = 0;
+                    self.frame_seq_step = 0;
+                }
+                self.powered = on;
+            }
             0xFF30..=0xFF3F => self.wave_ram[(address - 0xFF30) as usize] = value,
             _ => {}
         };
     }
 
     pub fn tick(&mut self) {
+        if self.powered {
+            self.clock();
+        }
+
+        self.sample_accumulator += APU_SAMPLE_RATE;
+
+        if self.sample_accumulator >= CPU_CLOCK {
+            self.sample_accumulator -= CPU_CLOCK;
+
+            let left = self.mix_side(true);
+            let right = self.mix_side(false);
+            self.samples.push(left);
+            self.samples.push(right);
+        }
+    }
+
+    fn clock(&mut self) {
         if self.sq1_enabled {
             if self.sq1_timer > 0 {
                 self.sq1_timer -= 1;
@@ -351,21 +383,6 @@ impl Apu {
             }
 
             self.frame_seq_step = (self.frame_seq_step + 1) % 8;
-        }
-
-        self.sample_accumulator += APU_SAMPLE_RATE;
-
-        if self.sample_accumulator >= CPU_CLOCK {
-            self.sample_accumulator -= CPU_CLOCK;
-
-            let mut sample = 0.0;
-
-            sample += self.sq1_output() as f32 * (self.sq1_volume as f32 / 15.0) * 0.2;
-            sample += self.sq2_output() as f32 * (self.sq2_volume as f32 / 15.0) * 0.2;
-            sample += self.noise_output() as f32 * (self.noise_volume as f32 / 15.0) * 0.2;
-            sample += self.wave_output() as f32 / 15.0 * 0.2;
-
-            self.samples.push(sample);
         }
     }
 
@@ -487,6 +504,54 @@ impl Apu {
         }
     }
 
+    fn channel_status(&self) -> u8 {
+        (self.sq1_enabled as u8)
+            | ((self.sq2_enabled as u8) << 1)
+            | ((self.wave_enabled as u8) << 2)
+            | ((self.noise_enabled as u8) << 3)
+    }
+
+    fn power_off(&mut self) {
+        self.nr1 = [0; 5];
+        self.nr2 = [0; 5];
+        self.nr3 = [0; 5];
+        self.nr4 = [0; 5];
+        self.nr5[0] = 0;
+        self.nr5[1] = 0;
+        self.sq1_enabled = false;
+        self.sq2_enabled = false;
+        self.wave_enabled = false;
+        self.noise_enabled = false;
+        self.frame_seq_counter = 0;
+        self.frame_seq_step = 0;
+    }
+
+    fn channel_sample(&self, ch: u8) -> f32 {
+        match ch {
+            0 => self.sq1_output() as f32 * (self.sq1_volume as f32 / 15.0),
+            1 => self.sq2_output() as f32 * (self.sq2_volume as f32 / 15.0),
+            2 => self.wave_output() as f32 / 15.0,
+            _ => self.noise_output() as f32 * (self.noise_volume as f32 / 15.0),
+        }
+    }
+
+    fn mix_side(&self, left: bool) -> f32 {
+        let (shift, vol) = if left {
+            (4, self.apu_volume_left())
+        } else {
+            (0, self.apu_volume_right())
+        };
+
+        let mut sum = 0.0;
+        for ch in 0..4u8 {
+            if (self.nr5[1] >> (ch + shift)) & 1 != 0 {
+                sum += self.channel_sample(ch);
+            }
+        }
+
+        sum * (vol as f32 + 1.0) / 8.0 * 0.2
+    }
+
     // Helper SQ1
     fn sq1_sweep_calculate(&self) -> u16 {
         let delta = self.sq1_sweep_shadow >> self.sq1_sweep_shift();
@@ -510,7 +575,7 @@ impl Apu {
 
     #[inline]
     pub const fn apu_status_sq1(&self) -> bool {
-        (self.nr5[2] & 0b0000_0001) != 0
+        self.sq1_enabled
     }
 
     #[inline]
@@ -769,6 +834,12 @@ impl Apu {
     }
 }
 
+impl Default for Apu {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -787,10 +858,14 @@ mod tests {
 
         for address in [
             0xFF10, 0xFF11, 0xFF12, 0xFF13, 0xFF14, 0xFF16, 0xFF17, 0xFF18, 0xFF19, 0xFF1A, 0xFF1B,
-            0xFF1C, 0xFF1D, 0xFF1E, 0xFF20, 0xFF21, 0xFF22, 0xFF23, 0xFF24, 0xFF25, 0xFF26,
+            0xFF1C, 0xFF1D, 0xFF1E, 0xFF20, 0xFF21, 0xFF22, 0xFF23,
         ] {
             assert_eq!(apu.read(address), 0, "Address {address:#06X}");
         }
+
+        assert_eq!(apu.read(0xFF24), 0x77);
+        assert_eq!(apu.read(0xFF25), 0xF3);
+        assert_eq!(apu.read(0xFF26), 0xF0);
     }
 
     #[test]
@@ -799,7 +874,7 @@ mod tests {
 
         let registers = [
             0xFF10, 0xFF11, 0xFF12, 0xFF13, 0xFF14, 0xFF16, 0xFF17, 0xFF18, 0xFF19, 0xFF1A, 0xFF1B,
-            0xFF1C, 0xFF1D, 0xFF1E, 0xFF20, 0xFF21, 0xFF22, 0xFF23, 0xFF24, 0xFF25, 0xFF26,
+            0xFF1C, 0xFF1D, 0xFF1E, 0xFF20, 0xFF21, 0xFF22, 0xFF23, 0xFF24, 0xFF25,
         ];
 
         for (i, address) in registers.iter().enumerate() {
@@ -927,13 +1002,10 @@ mod tests {
 
         assert!(!apu.apu_status_sq1());
 
-        apu.write(0xFF26, 0x01);
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF14, 0x80);
 
         assert!(apu.apu_status_sq1());
-
-        apu.write(0xFF26, 0x00);
-
-        assert!(!apu.apu_status_sq1());
     }
 
     // --------------------------------------------------
@@ -1206,7 +1278,7 @@ mod tests {
             apu.tick();
         }
 
-        assert_eq!(apu.take_samples().len(), APU_SAMPLE_RATE as usize);
+        assert_eq!(apu.take_samples().len(), APU_SAMPLE_RATE as usize * 2)
     }
 
     #[test]
@@ -1762,5 +1834,111 @@ mod tests {
         apu.tick();
 
         assert_eq!(apu.noise_lfsr, 0x3FFF);
+    }
+
+    #[test]
+    fn nr52_reads_power_and_status_bits() {
+        let mut apu = Apu::new();
+        assert_eq!(apu.read(0xFF26), 0xF0);
+
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF14, 0x80);
+        assert_eq!(apu.read(0xFF26), 0xF1);
+    }
+
+    #[test]
+    fn nr52_status_bits_are_read_only() {
+        let mut apu = Apu::new();
+        apu.write(0xFF26, 0x8F);
+        assert_eq!(apu.read(0xFF26), 0xF0);
+    }
+
+    #[test]
+    fn power_off_clears_registers_and_channels() {
+        let mut apu = Apu::new();
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF14, 0x80);
+        apu.write(0xFF24, 0x55);
+        assert!(apu.sq1_enabled);
+
+        apu.write(0xFF26, 0x00);
+
+        assert!(!apu.sq1_enabled);
+        assert_eq!(apu.read(0xFF12), 0);
+        assert_eq!(apu.read(0xFF24), 0);
+        assert_eq!(apu.read(0xFF25), 0);
+        assert_eq!(apu.read(0xFF26), 0x70);
+    }
+
+    #[test]
+    fn writes_are_ignored_while_powered_off() {
+        let mut apu = Apu::new();
+        apu.write(0xFF26, 0x00);
+
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF24, 0x77);
+        assert_eq!(apu.read(0xFF12), 0);
+        assert_eq!(apu.read(0xFF24), 0);
+
+        apu.write(0xFF26, 0x80);
+        apu.write(0xFF12, 0xF0);
+        assert_eq!(apu.read(0xFF12), 0xF0);
+    }
+
+    #[test]
+    fn wave_ram_is_writable_while_powered_off() {
+        let mut apu = Apu::new();
+        apu.write(0xFF26, 0x00);
+        apu.write(0xFF30, 0xAB);
+        assert_eq!(apu.read(0xFF30), 0xAB);
+    }
+
+    #[test]
+    fn power_off_keeps_wave_ram() {
+        let mut apu = Apu::new();
+        apu.write(0xFF30, 0xAB);
+        apu.write(0xFF26, 0x00);
+        assert_eq!(apu.read(0xFF30), 0xAB);
+    }
+
+    #[test]
+    fn power_on_resets_frame_sequencer() {
+        let mut apu = Apu::new();
+        for _ in 0..(8192 * 3) {
+            apu.tick();
+        }
+        assert_ne!(apu.frame_seq_step, 0);
+
+        apu.write(0xFF26, 0x00);
+        apu.write(0xFF26, 0x80);
+        assert_eq!(apu.frame_seq_step, 0);
+    }
+
+    #[test]
+    fn nr51_panning_silences_the_other_side() {
+        let mut apu = Apu::new();
+        apu.write(0xFF25, 0x01); // SQ1 -> right only
+        apu.write(0xFF11, 0x80); // duty 2: position 0 is high
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF14, 0x80);
+
+        assert_eq!(apu.mix_side(true), 0.0);
+        assert!(apu.mix_side(false) > 0.0);
+    }
+
+    #[test]
+    fn nr50_volume_zero_is_quiet_but_not_silent() {
+        let mut apu = Apu::new();
+        apu.write(0xFF11, 0x80);
+        apu.write(0xFF12, 0xF0);
+        apu.write(0xFF14, 0x80);
+
+        apu.write(0xFF24, 0x07);
+        let loud = apu.mix_side(false);
+        apu.write(0xFF24, 0x00);
+        let quiet = apu.mix_side(false);
+
+        assert!(quiet > 0.0);
+        assert!(quiet < loud);
     }
 }

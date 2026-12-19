@@ -129,9 +129,10 @@
         - [x] length counter
         - [x] volume envelope
         - [x] DAC power check
-    - [ ] NR50 / NR51 / NR52 (master volume, panning, power, status bits)
+    - [x] NR50 / NR51 / NR52 (master volume, panning, power, status bits)
     - [x] wave ch
     - [x] noise ch
+    - [ ] add save / load state
 
 - [x] support controller (with `gilrs`)
     - [x] Buttons

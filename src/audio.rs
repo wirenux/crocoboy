@@ -1,7 +1,7 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ringbuf::{
     HeapRb,
-    traits::{Consumer, Producer, Split},
+    traits::{Consumer, Observer, Producer, Split},
 };
 
 pub struct AudioPlayer {
@@ -46,10 +46,18 @@ impl AudioPlayer {
                     config,
                     move |data: &mut [f32], _| {
                         for frame in data.chunks_mut(channels) {
-                            let value = consumer.try_pop().unwrap_or(0.0);
+                            let l = consumer.try_pop().unwrap_or(0.0);
+                            let r = consumer.try_pop().unwrap_or(0.0);
 
-                            for channel in frame {
-                                *channel = value;
+                            match frame.len() {
+                                1 => frame[0] = (l + r) / 2.0,
+                                _ => {
+                                    frame[0] = l;
+                                    frame[1] = r;
+                                    for extra in &mut frame[2..] {
+                                        *extra = 0.0;
+                                    }
+                                }
                             }
                         }
                     },
@@ -67,9 +75,14 @@ impl AudioPlayer {
             producer,
         }
     }
+
     pub fn push_samples(&mut self, samples: &[f32]) {
-        for &sample in samples {
-            let _ = self.producer.try_push(sample);
+        for pair in samples.chunks_exact(2) {
+            if self.producer.vacant_len() < 2 {
+                break;
+            }
+            let _ = self.producer.try_push(pair[0]);
+            let _ = self.producer.try_push(pair[1]);
         }
     }
 }
