@@ -371,6 +371,7 @@ impl Bus {
         out.extend_from_slice(&self.accesses.to_le_bytes());
         self.ppu.save_state(out);
         self.joypad.save_state(out);
+        self.apu.save_state(out);
     }
 
     pub fn load_state(&mut self, r: &mut Reader) {
@@ -382,19 +383,20 @@ impl Bus {
         self.sb = r.u8();
         self.sc = r.u8();
         self.rom_bank = r.u8();
+        self.bank2 = r.u8();
+        self.mode = r.u8();
+        self.ram_enabled = r.bool();
         self.ram_bank = r.u8();
         r.fill(&mut self.rtc);
         r.fill(&mut self.rtc_latched);
         self.rtc_latch = r.u8();
         self.rtc_cycles = r.u32();
-        self.bank2 = r.u8();
-        self.mode = r.u8();
-        self.ram_enabled = r.bool();
         self.div_counter = r.u16();
         self.ticked = r.u32();
         self.accesses = r.u32();
         self.ppu.load_state(r);
         self.joypad.load_state(r);
+        self.apu.load_state(r);
     }
 
     fn rtc_advance(&mut self, cycles: u32) {

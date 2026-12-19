@@ -1,3 +1,5 @@
+use crate::state::Reader;
+
 const APU_SAMPLE_RATE: u32 = 48_000;
 const CPU_CLOCK: u32 = 4_194_304;
 const DUTY_PATTERNS: [u8; 4] = [0b1000_0000, 0b1000_0001, 0b1110_0001, 0b0111_1110];
@@ -550,6 +552,27 @@ impl Apu {
         }
 
         sum * (vol as f32 + 1.0) / 8.0 * 0.2
+    }
+
+    pub fn save_state(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.nr1);
+        out.extend_from_slice(&self.nr2);
+        out.extend_from_slice(&self.nr3);
+        out.extend_from_slice(&self.nr4);
+        out.extend_from_slice(&self.nr5);
+
+        out.push(self.powered as u8);
+        out.extend_from_slice(&self.wave_ram);
+    }
+
+    pub fn load_state(&mut self, r: &mut Reader) {
+        r.fill(&mut self.nr1);
+        r.fill(&mut self.nr2);
+        r.fill(&mut self.nr3);
+        r.fill(&mut self.nr4);
+        r.fill(&mut self.nr5);
+        self.powered = r.bool();
+        r.fill(&mut self.wave_ram);
     }
 
     // Helper SQ1

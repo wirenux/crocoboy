@@ -109,7 +109,7 @@
 
 - [x] file dialog to open a rom (with super/cmd+o)
 
-- [ ] add APU
+- [x] add APU
     - [x] use `cpal` and `ringbuf`
     - [x] add read
     - [x] add write
@@ -132,7 +132,7 @@
     - [x] NR50 / NR51 / NR52 (master volume, panning, power, status bits)
     - [x] wave ch
     - [x] noise ch
-    - [ ] add save / load state
+    - [x] add save / load state
 
 - [x] support controller (with `gilrs`)
     - [x] Buttons
