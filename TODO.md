@@ -131,7 +131,7 @@
         - [x] DAC power check
     - [ ] NR50 / NR51 / NR52 (master volume, panning, power, status bits)
     - [x] wave ch
-    - [ ] noise ch
+    - [x] noise ch
 
 - [x] support controller (with `gilrs`)
     - [x] Buttons

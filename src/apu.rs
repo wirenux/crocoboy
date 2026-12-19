@@ -34,6 +34,12 @@ pub struct Apu {
     wave_timer: u16,
     wave_pos: u16,
     wave_length: u16,
+    noise_enabled: bool,
+    noise_timer: u32,
+    noise_lfsr: u16,
+    noise_length: u8,
+    noise_volume: u8,
+    noise_env_timer: u8,
 }
 
 impl Apu {
@@ -68,6 +74,12 @@ impl Apu {
             wave_timer: 0,
             wave_pos: 0,
             wave_length: 0,
+            noise_enabled: false,
+            noise_timer: 0,
+            noise_lfsr: 0,
+            noise_length: 0,
+            noise_volume: 0,
+            noise_env_timer: 0,
         }
     }
 
@@ -214,10 +226,42 @@ impl Apu {
                     self.wave_pos = 0;
                 }
             }
-            0xFF20 => self.nr4[1] = value,
-            0xFF21 => self.nr4[2] = value,
+            0xFF20 => {
+                self.nr4[1] = value;
+                self.noise_length = 64 - self.noise_length_load();
+            }
+            0xFF21 => {
+                self.nr4[2] = value;
+
+                if !self.noise_dac_power() {
+                    self.noise_enabled = false;
+                }
+            }
             0xFF22 => self.nr4[3] = value,
-            0xFF23 => self.nr4[4] = value,
+            0xFF23 => {
+                self.nr4[4] = value;
+
+                if value & 0b1000_0000 != 0 {
+                    if self.noise_dac_power() {
+                        self.noise_enabled = true;
+                    }
+
+                    if self.noise_length == 0 {
+                        self.noise_length = 64;
+                    }
+
+                    self.noise_volume = self.noise_env_volume();
+
+                    self.noise_env_timer = if self.noise_env_period() == 0 {
+                        8
+                    } else {
+                        self.noise_env_period()
+                    };
+
+                    self.noise_timer = self.noise_period();
+                    self.noise_lfsr = 0x7FFF;
+                }
+            }
             0xFF24 => self.nr5[0] = value,
             0xFF25 => self.nr5[1] = value,
             0xFF26 => self.nr5[2] = value,
@@ -255,6 +299,27 @@ impl Apu {
 
                 if self.sq2_duty_pos == 8 {
                     self.sq2_duty_pos = 0;
+                }
+            }
+        }
+
+        if self.noise_enabled {
+            if self.noise_timer > 0 {
+                self.noise_timer -= 1;
+            }
+
+            if self.noise_timer == 0 {
+                self.noise_timer = self.noise_period();
+
+                let xor = (self.noise_lfsr & 1) ^ ((self.noise_lfsr >> 1) & 1);
+
+                self.noise_lfsr >>= 1;
+
+                self.noise_lfsr |= xor << 14;
+
+                if self.noise_width_mode() {
+                    self.noise_lfsr &= !(1 << 6);
+                    self.noise_lfsr |= xor << 6;
                 }
             }
         }
@@ -297,6 +362,7 @@ impl Apu {
 
             sample += self.sq1_output() as f32 * (self.sq1_volume as f32 / 15.0) * 0.2;
             sample += self.sq2_output() as f32 * (self.sq2_volume as f32 / 15.0) * 0.2;
+            sample += self.noise_output() as f32 * (self.noise_volume as f32 / 15.0) * 0.2;
             sample += self.wave_output() as f32 / 15.0 * 0.2;
 
             self.samples.push(sample);
@@ -321,6 +387,14 @@ impl Apu {
 
             if self.sq2_length == 0 {
                 self.sq2_enabled = false;
+            }
+        }
+
+        if self.noise_length_enable() && self.noise_length > 0 {
+            self.noise_length -= 1;
+
+            if self.noise_length == 0 {
+                self.noise_enabled = false;
             }
         }
 
@@ -392,6 +466,22 @@ impl Apu {
                     self.sq2_volume += 1;
                 } else if !self.sq2_env_add() && self.sq2_volume > 0 {
                     self.sq2_volume -= 1;
+                }
+            }
+        }
+
+        if self.noise_env_period() != 0 {
+            if self.noise_env_timer > 0 {
+                self.noise_env_timer -= 1;
+            }
+
+            if self.noise_env_timer == 0 {
+                self.noise_env_timer = self.noise_env_period();
+
+                if self.noise_env_add() && self.noise_volume < 15 {
+                    self.noise_volume += 1;
+                } else if !self.noise_env_add() && self.noise_volume > 0 {
+                    self.noise_volume -= 1;
                 }
             }
         }
@@ -568,6 +658,69 @@ impl Apu {
         let mask = 1u8 << self.sq2_duty_pos;
 
         if pattern & mask != 0 { 1 } else { 0 }
+    }
+
+    // NOISE
+
+    #[inline]
+    pub const fn noise_dac_power(&self) -> bool {
+        (self.nr4[2] & 0b1111_1000) != 0
+    }
+
+    #[inline]
+    pub const fn noise_length_load(&self) -> u8 {
+        self.nr4[1] & 0b0011_1111
+    }
+
+    #[inline]
+    pub const fn noise_length_enable(&self) -> bool {
+        (self.nr4[4] & 0b0100_0000) != 0
+    }
+
+    #[inline]
+    pub const fn noise_env_volume(&self) -> u8 {
+        self.nr4[2] >> 4
+    }
+
+    #[inline]
+    pub const fn noise_env_add(&self) -> bool {
+        (self.nr4[2] & 0b0000_1000) != 0
+    }
+
+    #[inline]
+    pub const fn noise_env_period(&self) -> u8 {
+        self.nr4[2] & 0b0000_0111
+    }
+
+    #[inline]
+    pub const fn noise_clock_shift(&self) -> u8 {
+        self.nr4[3] >> 4
+    }
+
+    #[inline]
+    pub const fn noise_width_mode(&self) -> bool {
+        (self.nr4[3] & 0b0000_1000) != 0
+    }
+
+    #[inline]
+    pub const fn noise_divisor_code(&self) -> u8 {
+        self.nr4[3] & 0b0000_0111
+    }
+
+    #[inline]
+    pub const fn noise_period(&self) -> u32 {
+        const DIVISORS: [u32; 8] = [8, 16, 32, 48, 64, 80, 96, 112];
+
+        DIVISORS[self.noise_divisor_code() as usize] << self.noise_clock_shift()
+    }
+
+    #[inline]
+    pub const fn noise_output(&self) -> u8 {
+        if !self.noise_enabled {
+            return 0;
+        }
+
+        if self.noise_lfsr & 1 == 0 { 1 } else { 0 }
     }
 
     // WAVE
@@ -1567,5 +1720,47 @@ mod tests {
         }
 
         assert!(apu.wave_enabled);
+    }
+
+    #[test]
+    fn noise_trigger_with_dac_on_enables() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF21, 0xF0);
+        apu.write(0xFF23, 0x80);
+
+        assert!(apu.noise_enabled);
+        assert_eq!(apu.noise_lfsr, 0x7FFF);
+    }
+
+    #[test]
+    fn noise_dac_off_disables_channel() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF21, 0xF0);
+        apu.write(0xFF23, 0x80);
+        assert!(apu.noise_enabled);
+
+        apu.write(0xFF21, 0x00);
+        assert!(!apu.noise_enabled);
+    }
+
+    #[test]
+    fn noise_lfsr_advances_after_eight_ticks() {
+        let mut apu = Apu::new();
+
+        apu.write(0xFF21, 0xF0);
+        apu.write(0xFF22, 0x00);
+        apu.write(0xFF23, 0x80);
+
+        for _ in 0..7 {
+            apu.tick();
+        }
+
+        assert_eq!(apu.noise_lfsr, 0x7FFF);
+
+        apu.tick();
+
+        assert_eq!(apu.noise_lfsr, 0x3FFF);
     }
 }
