@@ -160,6 +160,9 @@
 - [x] turbo mode (a real one) (x4)
 
 - [ ] (maybe V1.1 or not idk) LINK cable support over LAN (tcp or udp)
+    - [ ] open a port specified by the user (an put a warning if port is already used)
+    - [ ] ask the user to the enter ip address and the port of the other computer
+    - [ ] 
 
 - [x] add prefix in `.gbstate` with magic byte / signature / info (containing `CROCOBOY-VX.X`)
     - [x] also add a ascii art of a gameboy
@@ -188,6 +191,8 @@
 - [-] fix the sprite overlapping problem (not an emulator problem)
 
 - [-] fix chomp-chomp flicker chain (in awakening) (not an emulator problem)
+
+- [ ] add every command to the macos topbar
 
 - [ ] (LAST) update every keybinds in `--help`
 
