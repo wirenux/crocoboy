@@ -7,6 +7,10 @@ use ringbuf::{
 pub struct AudioPlayer {
     _stream: cpal::Stream,
     producer: ringbuf::HeapProd<f32>,
+    step: f32, // 48000 / device_rate
+    pos: f32,
+    prev: f32,
+    lp: f32,
 }
 
 impl AudioPlayer {
@@ -34,6 +38,7 @@ impl AudioPlayer {
 
         let sample_format = supported_config.sample_format();
         let config: cpal::StreamConfig = supported_config.into();
+        let device_rate = config.sample_rate as f32;
 
         let channels = config.channels as usize;
 
@@ -73,16 +78,23 @@ impl AudioPlayer {
         Self {
             _stream: stream,
             producer,
+            step: 48_000.0 / device_rate,
+            pos: 0.0,
+            prev: 0.0,
+            lp: 0.0,
         }
     }
 
     pub fn push_samples(&mut self, samples: &[f32]) {
-        for pair in samples.chunks_exact(2) {
-            if self.producer.vacant_len() < 2 {
-                break;
+        for &s in samples {
+            while self.pos < 1.0 {
+                let v = self.prev + (s - self.prev) * self.pos; // linear interpolation
+                self.lp += 0.35 * (v - self.lp); // gentle low-pass
+                let _ = self.producer.try_push(self.lp);
+                self.pos += self.step;
             }
-            let _ = self.producer.try_push(pair[0]);
-            let _ = self.producer.try_push(pair[1]);
+            self.pos -= 1.0;
+            self.prev = s;
         }
     }
 }

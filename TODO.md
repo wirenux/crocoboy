@@ -154,8 +154,16 @@
 - [-] add BOOT ROM support (don't include the real one but let the user do so)
 
 - [x] add a fake boot loader (the classic scrolling text)
-    - [ ] add sound to it
-    - [ ] make a controller action skip the animation
+    - [x] add sound to it
+    - [x] make a controller action skip the animation
+
+- [ ] in-game menu with left+right stick button or `ESC`
+    - [ ] able to control with the pad
+    - [ ] add in the menu:
+        - [ ] Open a rom
+        - [ ] Load State
+        - [ ] Save State
+        - [ ] Exit
 
 - [x] turbo mode (a real one) (x4)
 

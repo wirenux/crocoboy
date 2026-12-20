@@ -213,9 +213,16 @@ KEYS:
     let frame_time = Duration::from_secs_f64(70_224.0 / 4_194_304.0);
     let mut next_frame = Instant::now();
 
+    let mut gilrs = Gilrs::new().ok();
+
     if let Some(w) = window.as_mut() {
         if !no_boot {
-            boot::play(w, &mut pixels, &SHADES, "wirenux");
+            let mut push = |s: &[f32]| {
+                if let Some(a) = audio.as_mut() {
+                    a.push_samples(s);
+                }
+            };
+            boot::play(w, &mut pixels, &SHADES, "wirenux", &mut gilrs, &mut push);
         }
     }
     next_frame = Instant::now();
@@ -227,7 +234,6 @@ KEYS:
 
     let mut esc_was_down = false;
 
-    let mut gilrs = Gilrs::new().ok();
     let mut pad_save_was_down = false;
     let mut pad_load_was_down = false;
     let mut pad_paused_was_down = false;
