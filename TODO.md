@@ -225,7 +225,7 @@ pass `instr_timing.gb`
 
 have mbc1
 
-ai usage: understanding some opcode (but no code) & generating test code & help understand the PPU and how to implement it & debug hard ppu concept & for debugging timing related bug & plan apu implementation (but all code is written by me)
+ai usage: understanding some opcode (but no code) & generating test code (just copy/paste) & help understand the PPU and how to implement it & debug hard ppu concept & for debugging timing related bug & plan apu implementation (but all code is written by me)
 
 fun fact: used link cable to get cpu test result because i didn't have a screen at the moment
 
