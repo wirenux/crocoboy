@@ -118,12 +118,14 @@ KEYS:
         process::exit(1);
     }
 
+    let mut in_menu = arg.is_none();
+
     let rom = match &arg {
         Some(p) => fs::read(p).unwrap_or_else(|e| {
             eprintln!("Can't read {p}: {e}");
             process::exit(1)
         }),
-        None => Vec::new(), // TODO: replace for menu
+        None => vec![0; 0x8000],
     };
 
     let rom_name = match &arg {
@@ -204,10 +206,10 @@ KEYS:
         arg.as_ref().map(|p| Path::new(p).with_extension("gbstate"));
 
     let mut toast_state: bool = true;
-    let mut toast: Option<(String, u32)> = if arg.is_none() {
-        Some(("{MOD_NAME}+O: open a ROM".to_string(), 240)) // TODO: remove this when menu rom is done
-    } else {
+    let mut toast: Option<(String, u32)> = if !in_menu {
         Some((shorten(&rom_name, 18), 180))
+    } else {
+        None
     }; // Message, time (in frame, 120 = 2sec (at 60fps))
 
     let frame_time = Duration::from_secs_f64(70_224.0 / 4_194_304.0);
@@ -262,7 +264,7 @@ KEYS:
             break;
         }
 
-        if !frozen && !paused {
+        if !frozen && !paused && !in_menu {
             if let Some(w) = &window {
                 let mut dpad = 0u8;
 
@@ -489,8 +491,13 @@ KEYS:
             }
 
             // main screen
-            for (dst, &shade) in pixels.iter_mut().zip(bus.ppu.framebuffer.iter()) {
-                *dst = SHADES[shade as usize];
+            if in_menu {
+                pixels.fill(SHADES[0]);
+                home_menu(&mut pixels);
+            } else {
+                for (dst, &shade) in pixels.iter_mut().zip(bus.ppu.framebuffer.iter()) {
+                    *dst = SHADES[shade as usize];
+                }
             }
 
             // toast
@@ -684,6 +691,11 @@ fn run_frame(cpu: &mut Cpu, bus: &mut Bus) {
         elapsed += cycles;
     }
     bus.ppu.frame_ready = false;
+}
+
+fn home_menu(buf: &mut [u32]) {
+    draw_box(buf, SCREEN_W, 10, 10, 50, 50, SHADES[0], SHADES[3]);
+    draw_text(buf, SCREEN_W, 20, 20, &"test".to_string(), 1, SHADES[3]);
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {

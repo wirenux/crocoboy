@@ -103,9 +103,14 @@
 - [-] add vsync for old pc
 
 - [ ] create a home menu saying that the user should do cmd+o to open a file
-    - [ ] add the text
-    - [ ] add the logo
-    - [ ] add a info menu when pressing the Select button
+    - [ ] "CROCOBOY" center top
+    - [ ] bar under it
+    - [ ] box (dark shade interior - light dark exterior)
+        - [ ] "No ROM loaded" (in light dark) centered
+        - [ ] "Press {MOD_NAME}+O"
+        - [ ] to open a ROM
+    - [ ] version number in the bottom right
+    - [ ] "Esc: quit" in bottom left
 
 - [x] file dialog to open a rom (with super/cmd+o)
 
