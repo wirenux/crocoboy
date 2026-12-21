@@ -19,7 +19,7 @@ pub struct Bus {
     pub ppu: Ppu,
     pub joypad: Joypad,
     pub apu: Apu,
-    rom_bank: u8,
+    rom_bank: u16,
     ram_bank: u8,
     bank2: u8,
     mode: u8,
@@ -33,15 +33,31 @@ pub struct Bus {
     rtc_latched: [u8; 5],
     rtc_latch: u8,
     rtc_cycles: u32,
+    mbc5: bool,
 }
 
 impl Bus {
     pub fn new(cartridge: Cartridge) -> Self {
         let mbc2 = matches!(cartridge.cartridge_type(), 0x05 | 0x06);
         let mbc3 = matches!(cartridge.cartridge_type(), 0x0F..=0x13);
+        let mbc5 = matches!(cartridge.cartridge_type(), 0x19..=0x1E);
+
+        let ram_size = if mbc5 {
+            match cartridge.rom[0x149] {
+                0x03 => 0x8000,
+                0x04 => 0x20000,
+                0x05 => 0x10000,
+                _ => 0x2000,
+            }
+        } else if mbc3 {
+            0x8000
+        } else {
+            0x2000
+        };
+
         Self {
             cartridge,
-            eram: vec![0; if mbc3 { 0x8000 } else { 0x2000 }],
+            eram: vec![0; ram_size],
             wram: [0; 0x2000],
             io: [0; 0x80],
             hram: [0; 0x7F],
@@ -65,13 +81,14 @@ impl Bus {
             rtc_latched: [0; 5],
             rtc_latch: 0xFF,
             rtc_cycles: 0,
+            mbc5,
         }
     }
 
     fn read_raw(&mut self, address: u16) -> u8 {
         match address {
             0x0000..=0x3FFF if self.mbc2 => self.rom_bytes(address as usize),
-            0x0000..=0x3FFF if self.mbc3 => self.rom_bytes(address as usize),
+            0x0000..=0x3FFF if self.mbc3 || self.mbc5 => self.rom_bytes(address as usize),
             0x0000..=0x3FFF => {
                 let bank = if self.mode == 1 {
                     (self.bank2 as usize) << 5
@@ -83,7 +100,7 @@ impl Bus {
             0x4000..=0x7FFF if self.mbc2 => {
                 self.rom_bytes(self.rom_bank as usize * 0x4000 + (address as usize - 0x4000))
             }
-            0x4000..=0x7FFF if self.mbc3 => {
+            0x4000..=0x7FFF if self.mbc3 || self.mbc5 => {
                 self.rom_bytes(self.rom_bank as usize * 0x4000 + (address as usize - 0x4000))
             }
 
@@ -92,6 +109,13 @@ impl Bus {
                 self.rom_bytes(bank * 0x4000 + (address as usize - 0x4000))
             }
             0x8000..=0x9FFF => self.ppu.vram[(address - 0x8000) as usize],
+            0xA000..=0xBFFF if self.mbc5 => {
+                if self.ram_enabled {
+                    self.eram[self.mbc5_ram_offset(address)]
+                } else {
+                    0xFF
+                }
+            }
             0xA000..=0xBFFF if self.mbc2 => {
                 if self.ram_enabled {
                     0xF0 | (self.eram[(address & 0x1FF) as usize] & 0x0F)
@@ -159,7 +183,25 @@ impl Bus {
                     self.ram_enabled = value & 0x0F == 0x0A;
                 } else {
                     let v = value & 0x0F;
-                    self.rom_bank = if v == 0 { 1 } else { v };
+                    self.rom_bank = u16::from(if v == 0 { 1 } else { v });
+                }
+            }
+
+            0x2000..=0x2FFF if self.mbc5 => {
+                self.rom_bank = (self.rom_bank & 0x100) | u16::from(value);
+            }
+            0x3000..=0x3FFF if self.mbc5 => {
+                self.rom_bank = (self.rom_bank & 0x0FF) | (u16::from(value & 1) << 8);
+            }
+            0x4000..=0x5FFF if self.mbc5 => {
+                let rumble = matches!(self.cartridge.cartridge_type(), 0x1C..=0x1E);
+                self.ram_bank = value & if rumble { 0x07 } else { 0x0F };
+            }
+            0x6000..=0x7FFF if self.mbc5 => {}
+            0xA000..=0xBFFF if self.mbc5 => {
+                if self.ram_enabled {
+                    let i = self.mbc5_ram_offset(address);
+                    self.eram[i] = value;
                 }
             }
 
@@ -167,11 +209,11 @@ impl Bus {
             0x0000..=0x1FFF => self.ram_enabled = value & 0x0F == 0x0A,
             0x2000..=0x3FFF if self.mbc3 => {
                 let v = value & 0x7F;
-                self.rom_bank = if v == 0 { 1 } else { v };
+                self.rom_bank = u16::from(if v == 0 { 1 } else { v });
             }
             0x2000..=0x3FFF => {
                 let v = value & 0x1F;
-                self.rom_bank = if v == 0 { 1 } else { v }; // bank 0 maps to 1
+                self.rom_bank = if v == 0 { 1 } else { v.into() }; // bank 0 maps to 1
             }
             0x4000..=0x7FFF if self.mbc2 => {}
             0x4000..=0x5FFF if self.mbc3 => self.ram_bank = value & 0x0F,
@@ -299,6 +341,10 @@ impl Bus {
         self.cartridge.rom[offset % self.cartridge.rom.len()]
     }
 
+    fn mbc5_ram_offset(&self, address: u16) -> usize {
+        (self.ram_bank as usize * 0x2000 + (address as usize - 0xA000)) % self.eram.len()
+    }
+
     pub fn pending_interrupts(&self) -> u8 {
         self.ie & self.io[0x0F] & 0x1F
     }
@@ -360,7 +406,8 @@ impl Bus {
         out.extend_from_slice(&self.io);
         out.extend_from_slice(&self.hram);
         out.extend_from_slice(&[self.ie, self.sb, self.sc]);
-        out.extend_from_slice(&[self.rom_bank, self.bank2, self.mode, self.ram_enabled as u8]);
+        out.extend_from_slice(&self.rom_bank.to_le_bytes());
+        out.extend_from_slice(&[self.bank2, self.mode, self.ram_enabled as u8]);
         out.push(self.ram_bank);
         out.extend_from_slice(&self.rtc);
         out.extend_from_slice(&self.rtc_latched);
@@ -382,7 +429,7 @@ impl Bus {
         self.ie = r.u8();
         self.sb = r.u8();
         self.sc = r.u8();
-        self.rom_bank = r.u8();
+        self.rom_bank = r.u16();
         self.bank2 = r.u8();
         self.mode = r.u8();
         self.ram_enabled = r.bool();
@@ -746,5 +793,50 @@ mod tests {
         assert_eq!(b.read(0xA000), 0xFF); // RAM disabled again
         b.write(0x0000, 0x0A);
         assert_eq!(b.read(0xA000), 0x42); // save data survived
+    }
+
+    fn mbc5_bus(cart_type: u8) -> Bus {
+        let mut rom = vec![0u8; 512 * 0x4000];
+        for bank in 0..512 {
+            rom[bank * 0x4000..bank * 0x4000 + 2].copy_from_slice(&(bank as u16).to_le_bytes());
+        }
+        rom[0x147] = cart_type;
+        rom[0x149] = 0x04; // 128 KiB RAM
+        Bus::new(Cartridge::new(rom).unwrap())
+    }
+
+    #[test]
+    fn mbc5_rom_banks() {
+        let mut b = mbc5_bus(0x19);
+        for bank in [0u16, 1, 0xFF, 0x100, 0x1FF] {
+            b.write(0x2000, bank as u8);
+            b.write(0x3000, (bank >> 8) as u8);
+            let got = u16::from_le_bytes([b.read(0x4000), b.read(0x4001)]);
+            assert_eq!(got, bank);
+        }
+    }
+
+    #[test]
+    fn mbc5_ram_banks_are_independent() {
+        let mut b = mbc5_bus(0x1B);
+        assert_eq!(b.read(0xA000), 0xFF); // disabled
+        b.write(0x0000, 0x0A);
+        for bank in 0..16u8 {
+            b.write(0x4000, bank);
+            b.write(0xA000, 0x10 + bank);
+        }
+        for bank in 0..16u8 {
+            b.write(0x4000, bank);
+            assert_eq!(b.read(0xA000), 0x10 + bank);
+        }
+    }
+
+    #[test]
+    fn mbc5_rumble_bit_is_not_a_bank_bit() {
+        let mut b = mbc5_bus(0x1E);
+        b.write(0x0000, 0x0A);
+        b.write(0xA000, 0x42);
+        b.write(0x4000, 0x08); // motor on, still bank 0
+        assert_eq!(b.read(0xA000), 0x42);
     }
 }
