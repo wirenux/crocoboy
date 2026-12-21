@@ -184,7 +184,7 @@
 
 - [x] add an FPS counter in debug window
 
-- [ ] once mbc5 is added test gbc gb compatible game (like link's awakening dx)
+- [x] once mbc5 is added test gbc gb compatible game (like link's awakening dx)
 
 - [ ] being able to change PC position
 
