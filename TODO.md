@@ -164,13 +164,14 @@
     - [x] add sound to it
     - [x] make a controller action skip the animation
 
-- [ ] in-game menu with left+right stick button or `ESC`
-    - [ ] able to control with the pad
-    - [ ] add in the menu:
-        - [ ] Open a rom
-        - [ ] Load State
-        - [ ] Save State
-        - [ ] Exit
+- [x] in-game menu with left+right stick button or `ESC`
+    - [x] able to control with the pad
+    - [x] add in the menu:
+        - [x] Resume
+        - [x] Load State
+        - [x] Save State
+        - [x] Reset
+        - [x] Exit
 
 - [x] turbo mode (a real one) (x4)
 

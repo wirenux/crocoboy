@@ -6,22 +6,21 @@ use std::{
 };
 
 use crocoboy::{
+    boot,
     bus::Bus,
     cartridge::Cartridge,
     cpu::{self, Cpu},
+    gfx::{SHADES, draw_box, draw_rect, draw_text, draw_toast},
     joypad::{PadState, gamepad_state},
+    menu::{InGameMenu, MenuAction, home_menu},
     ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W},
     state::Reader,
 };
-use font8x8::{BASIC_FONTS, UnicodeFonts};
+
 use gilrs::Gilrs;
 use minifb::{Key, Scale, Window, WindowOptions};
 
-use crocoboy::boot;
-
 mod audio;
-
-const SHADES: [u32; 4] = [0xE0F8D0, 0x88C070, 0x346856, 0x081820];
 
 const ART: &str = r##" _____________
 | _"_________ |
@@ -40,8 +39,6 @@ const ART: &str = r##" _____________
 '""""""""""""`"##;
 
 const W: usize = 16;
-
-const MENU_ROM: &[u8] = include_bytes!("../assets/menu.gb"); // TODO: maybe change when release with cargo and in final .exe / .app (maybe for included rom (like a .bin))
 
 const MOD_NAME: &str = if cfg!(target_os = "macos") {
     "Cmd"
@@ -65,7 +62,7 @@ USAGE:
     crocoboy [ROM] [OPTIONS]
 
 ARGS:
-    [ROM]           Path to a .gb ROM (without it, the menu ROM starts)
+    [ROM]           Path to a .gb ROM (without it, the menu starts)
 
 OPTIONS:
     --debug         Open the VRAM viewer window
@@ -243,8 +240,15 @@ KEYS:
     let mut pad_paused_was_down = false;
     let mut pad_reset_was_down = false;
     let mut pad_turbo_was_down = false;
+    let mut pad_menu_combo_was_down = false;
+
+    let mut up_was_down = false;
+    let mut dn_was_down = false;
+    let mut ent_was_down = false;
 
     let mut paused = false;
+
+    let mut menu = InGameMenu::new();
 
     loop {
         let pad = gilrs.as_mut().map_or(PadState::default(), gamepad_state);
@@ -255,10 +259,14 @@ KEYS:
             }
 
             let esc_down = w.is_key_down(Key::Escape);
-            if esc_down && !esc_was_down && confirm_quit(w) {
-                break;
+            let pad_combo = pad.l_stick && pad.r_stick;
+
+            if ((esc_down && !esc_was_down) || (pad_combo && !pad_menu_combo_was_down)) && !in_menu
+            {
+                menu.open = !menu.open;
             }
             esc_was_down = esc_down;
+            pad_menu_combo_was_down = pad_combo;
         }
 
         let frozen = max_frames.is_some_and(|m| frames_run >= m);
@@ -268,7 +276,7 @@ KEYS:
 
         let stepping = step_requested;
 
-        if !frozen && (!paused || stepping) && !in_menu {
+        if !frozen && (!paused || stepping) && !in_menu && !menu.open {
             if let Some(w) = &window {
                 let mut dpad = 0u8;
 
@@ -348,6 +356,18 @@ KEYS:
             } else {
                 key_down(Key::LeftCtrl) || key_down(Key::RightCtrl)
             };
+
+            let up_now = key_down(Key::Up) || (pad.dpad & (1 << 2)) != 0;
+            let up_pressed = up_now && !up_was_down;
+            up_was_down = up_now;
+
+            let dn_now = key_down(Key::Down) || (pad.dpad & (1 << 3)) != 0;
+            let down_pressed = dn_now && !dn_was_down;
+            dn_was_down = dn_now;
+
+            let ent_now = key_down(Key::Enter) || (pad.buttons & 0b11) != 0;
+            let enter_pressed = ent_now && !ent_was_down;
+            ent_was_down = ent_now;
 
             let m_down = key_down(Key::M);
             if m_down && !m_was_down {
@@ -524,6 +544,49 @@ KEYS:
                 }
             }
 
+            if menu.open {
+                match menu.update(up_pressed, down_pressed, enter_pressed) {
+                    MenuAction::Resume => menu.open = false,
+                    MenuAction::Save => {
+                        if let Some(sp) = &state_path {
+                            match save_to_file(sp, &cpu, &bus) {
+                                Ok(()) => toast = Some(("Saved!".to_string(), 120)),
+                                Err(e) => {
+                                    eprintln!("{e}");
+                                    toast = Some(("Save failed".to_string(), 120));
+                                }
+                            }
+                        }
+                        menu.open = false;
+                    }
+                    MenuAction::Load => {
+                        if let Some(sp) = &state_path {
+                            match load_from_file(sp, &mut cpu, &mut bus) {
+                                Ok(()) => toast = Some(("Loaded!".to_string(), 120)),
+                                Err(_) => toast = Some(("No saved state!".to_string(), 120)),
+                            }
+                        }
+                        menu.open = false;
+                    }
+                    MenuAction::Reset => {
+                        bus.reset();
+                        cpu = Cpu::new();
+                        menu.open = false;
+                    }
+                    MenuAction::Quit => {
+                        if confirm_quit(window) {
+                            break;
+                        }
+                        menu.open = false;
+                    }
+                    MenuAction::None => {}
+                }
+            }
+
+            if menu.open {
+                menu.draw(&mut pixels);
+            }
+
             // toast
             if let Some((msg, frames)) = &mut toast {
                 draw_toast(&mut pixels, msg);
@@ -554,96 +617,6 @@ KEYS:
             }
         }
     }
-}
-fn plot_pixel(buf: &mut [u32], buf_w: usize, x: isize, y: isize, color: u32) {
-    let buf_h = buf.len() / buf_w;
-    if x >= 0 && (x as usize) < buf_w && y >= 0 && (y as usize) < buf_h {
-        buf[y as usize * buf_w + x as usize] = color;
-    }
-}
-
-fn draw_text(
-    buf: &mut [u32],
-    buf_w: usize,
-    x: usize,
-    y: usize,
-    text: &str,
-    scale: usize,
-    color: u32,
-) {
-    let scale = scale.max(1);
-    let mut cursor_x = x;
-
-    for ch in text.chars() {
-        if let Some(glyph) = BASIC_FONTS.get(ch) {
-            for (row, byte) in glyph.iter().enumerate() {
-                for col in 0..8 {
-                    if (byte >> col) & 1 == 1 {
-                        let px = cursor_x + col * scale;
-                        let py = y + row * scale;
-                        for dy in 0..scale {
-                            for dx in 0..scale {
-                                plot_pixel(
-                                    buf,
-                                    buf_w,
-                                    (px + dx) as isize,
-                                    (py + dy) as isize,
-                                    color,
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        cursor_x += 8 * scale;
-    }
-}
-
-fn draw_rect(buf: &mut [u32], buf_w: usize, x: usize, y: usize, w: usize, h: usize, color: u32) {
-    for dy in 0..h {
-        for dx in 0..w {
-            plot_pixel(buf, buf_w, (x + dx) as isize, (y + dy) as isize, color);
-        }
-    }
-}
-
-fn draw_box(
-    buf: &mut [u32],
-    buf_w: usize,
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
-    fill: u32,
-    border: u32,
-) {
-    draw_rect(buf, buf_w, x, y, w, h, border);
-
-    if w > 2 && h > 2 {
-        draw_rect(buf, buf_w, x + 1, y + 1, w - 2, h - 2, fill);
-    }
-}
-
-fn draw_toast(buf: &mut [u32], msg: &str) {
-    let scale = 1;
-    let pad = 3;
-    let text_w = msg.chars().count() * 8 * scale;
-    let text_h = 8 * scale;
-    let (x, y) = (4, 4);
-
-    draw_box(
-        buf,
-        SCREEN_W,
-        x,
-        y,
-        text_w + pad * 2,
-        text_h + pad * 2,
-        SHADES[3],
-        SHADES[1],
-    );
-
-    draw_text(buf, SCREEN_W, x + pad, y + pad, msg, scale, SHADES[0]);
 }
 
 fn shorten(s: &str, max: usize) -> String {
@@ -716,59 +689,6 @@ fn run_frame(cpu: &mut Cpu, bus: &mut Bus) {
         elapsed += cycles;
     }
     bus.ppu.frame_ready = false;
-}
-
-fn home_menu(buf: &mut [u32]) {
-    draw_text(buf, SCREEN_W, 17, 20, &"CrocoBoy".to_string(), 2, SHADES[3]);
-
-    draw_box(buf, SCREEN_W, 16, 52, 128, 64, SHADES[3], SHADES[1]);
-
-    draw_text(
-        buf,
-        SCREEN_W,
-        28,
-        64,
-        &"No ROM loaded".to_string(),
-        1,
-        SHADES[1],
-    );
-    draw_text(
-        buf,
-        SCREEN_W,
-        if MOD_NAME == "Cmd" { 34 } else { 32 },
-        82,
-        &format!("Press {MOD_NAME}+O").to_string(),
-        1,
-        SHADES[0],
-    );
-    draw_text(
-        buf,
-        SCREEN_W,
-        28,
-        96,
-        &"to open a ROM".to_string(),
-        1,
-        SHADES[0],
-    );
-
-    draw_text(
-        buf,
-        SCREEN_W,
-        0,
-        SCREEN_H - 8,
-        &"Esc: quit".to_string(),
-        1,
-        SHADES[3],
-    );
-    draw_text(
-        buf,
-        SCREEN_W,
-        SCREEN_W - 48,
-        SCREEN_H - 8,
-        &format!("v{}", env!("CARGO_PKG_VERSION")).to_string(),
-        1,
-        SHADES[3],
-    );
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {

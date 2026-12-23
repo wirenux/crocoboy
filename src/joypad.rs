@@ -68,6 +68,8 @@ pub struct PadState {
     pub paused: bool,
     pub reset: bool,
     pub turbo: bool,
+    pub r_stick: bool,
+    pub l_stick: bool,
 }
 
 pub fn gamepad_state(girls: &mut Gilrs) -> PadState {
@@ -127,6 +129,14 @@ pub fn gamepad_state(girls: &mut Gilrs) -> PadState {
 
         if pad.is_pressed(Button::North) && r_down {
             out.turbo = !out.turbo;
+        }
+
+        if pad.is_pressed(Button::LeftThumb) {
+            out.l_stick = !out.l_stick;
+        }
+
+        if pad.is_pressed(Button::RightThumb) {
+            out.r_stick = !out.r_stick;
         }
     }
 
