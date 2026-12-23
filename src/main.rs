@@ -198,6 +198,8 @@ KEYS:
     let mut open_was_down = false;
     let mut pause_was_down = false;
     let mut reset_was_down = false;
+    let mut n_was_down = false;
+    let mut step_requested = false;
 
     let mut turbo = false;
     let mut t_was_down = false;
@@ -264,7 +266,9 @@ KEYS:
             break;
         }
 
-        if !frozen && !paused && !in_menu {
+        let stepping = step_requested;
+
+        if !frozen && (!paused || stepping) && !in_menu {
             if let Some(w) = &window {
                 let mut dpad = 0u8;
 
@@ -303,7 +307,13 @@ KEYS:
                 }
             }
 
-            let frames_this_iter = if turbo { TURBO_SPEED } else { 1 };
+            let frames_this_iter = if stepping {
+                1
+            } else if turbo {
+                TURBO_SPEED
+            } else {
+                1
+            };
             let start = Instant::now();
 
             for _ in 0..frames_this_iter {
@@ -316,7 +326,9 @@ KEYS:
 
                 if let Some(audio) = audio.as_mut() {
                     let samples = bus.apu.take_samples();
-                    audio.push_samples(&samples);
+                    if !stepping {
+                        audio.push_samples(&samples);
+                    }
                 }
 
                 if turbo && start.elapsed() >= Duration::from_millis(16) {
@@ -324,6 +336,7 @@ KEYS:
                 }
             }
         }
+        step_requested = false;
 
         if let Some(window) = window.as_mut() {
             let key_down = |k: Key| {
@@ -370,6 +383,16 @@ KEYS:
             }
             pause_was_down = pause_down;
             pad_paused_was_down = pad.paused;
+
+            let n_down = key_down(Key::N);
+            if n_down && !n_was_down {
+                if !paused {
+                    paused = true;
+                }
+                step_requested = true;
+                toast = Some(("Step".to_string(), 30));
+            }
+            n_was_down = n_down;
 
             // Cmd+S: save state
             let save_down = super_key && key_down(Key::S);

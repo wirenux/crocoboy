@@ -40,7 +40,7 @@
         - [x] make the hair dissapear (add `if bg_enabled`)
 - [x] joypad
 
-- [ ] add debug window
+- [x] add debug window
     - [x] add tile map,
     - [x] add tileset
     - [x] add sprite in tilemap
@@ -49,7 +49,8 @@
     - [x] add ppu info
     - [x] add cpu info
         - [x] rearrange it
-    - [ ] add step by step (? or scanline by scanline)
+    - [x] add step by step (frame by frame) (need to drop the sound)
+        - [x] pause the game if not already
 
 - [x] put title of rom in window title
 - [x] put type of rom in window title `(MBC1)`
