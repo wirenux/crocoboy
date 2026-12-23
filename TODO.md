@@ -102,15 +102,16 @@
 
 - [-] add vsync for old pc
 
-- [ ] create a home menu saying that the user should do cmd+o to open a file
-    - [ ] "CROCOBOY" center top
-    - [ ] bar under it
-    - [ ] box (dark shade interior - light dark exterior)
-        - [ ] "No ROM loaded" (in light dark) centered
-        - [ ] "Press {MOD_NAME}+O"
-        - [ ] to open a ROM
-    - [ ] version number in the bottom right
-    - [ ] "Esc: quit" in bottom left
+- [x] create a home menu saying that the user should do cmd+o to open a file
+    - [x] "CROCOBOY" center top
+    - [-] bar under it
+    - [x] box (dark shade interior - light dark exterior)
+        - [x] "No ROM loaded" (in light dark) centered
+        - [x] "Press {MOD_NAME}+O"
+        - [x] to open a ROM
+    - [x] version number in the bottom right
+    - [x] "Esc: quit" in bottom left
+    - [x] make it disappear when loading a rom
 
 - [x] file dialog to open a rom (with super/cmd+o)
 
@@ -181,6 +182,7 @@
     - [x] also add a ascii art of a gameboy
 
 - [x] add a `are you sure you want to quit ?` with a yes/no alert
+    - [x] add window as a parent to get focus + app icon
 
 - [x] add an RTC implementation
 

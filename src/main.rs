@@ -253,7 +253,7 @@ KEYS:
             }
 
             let esc_down = w.is_key_down(Key::Escape);
-            if esc_down && !esc_was_down && confirm_quit() {
+            if esc_down && !esc_was_down && confirm_quit(w) {
                 break;
             }
             esc_was_down = esc_down;
@@ -423,6 +423,7 @@ KEYS:
             // Cmd+O: open a ROM
             let open_down = super_key && key_down(Key::O);
             if open_down && !open_was_down {
+                in_menu = false;
                 let picked = rfd::FileDialog::new()
                     .add_filter("Game Boy ROM", &["gb", "gbc"])
                     .pick_file();
@@ -673,12 +674,13 @@ fn load_cart(path: &Path) -> Result<Cartridge, String> {
     Cartridge::new(rom).map_err(|e| e.to_string())
 }
 
-fn confirm_quit() -> bool {
+fn confirm_quit(parent: &Window) -> bool {
     rfd::MessageDialog::new()
         .set_title("CrocoBoy")
         .set_description("Are you sure you want to quit?")
         .set_level(rfd::MessageLevel::Warning)
         .set_buttons(rfd::MessageButtons::YesNo)
+        .set_parent(parent)
         .show()
         == rfd::MessageDialogResult::Yes
 }
@@ -694,8 +696,56 @@ fn run_frame(cpu: &mut Cpu, bus: &mut Bus) {
 }
 
 fn home_menu(buf: &mut [u32]) {
-    draw_box(buf, SCREEN_W, 10, 10, 50, 50, SHADES[0], SHADES[3]);
-    draw_text(buf, SCREEN_W, 20, 20, &"test".to_string(), 1, SHADES[3]);
+    draw_text(buf, SCREEN_W, 17, 20, &"CrocoBoy".to_string(), 2, SHADES[3]);
+
+    draw_box(buf, SCREEN_W, 16, 52, 128, 64, SHADES[3], SHADES[1]);
+
+    draw_text(
+        buf,
+        SCREEN_W,
+        28,
+        64,
+        &"No ROM loaded".to_string(),
+        1,
+        SHADES[1],
+    );
+    draw_text(
+        buf,
+        SCREEN_W,
+        if MOD_NAME == "Cmd" { 34 } else { 32 },
+        82,
+        &format!("Press {MOD_NAME}+O").to_string(),
+        1,
+        SHADES[0],
+    );
+    draw_text(
+        buf,
+        SCREEN_W,
+        28,
+        96,
+        &"to open a ROM".to_string(),
+        1,
+        SHADES[0],
+    );
+
+    draw_text(
+        buf,
+        SCREEN_W,
+        0,
+        SCREEN_H - 8,
+        &"Esc: quit".to_string(),
+        1,
+        SHADES[3],
+    );
+    draw_text(
+        buf,
+        SCREEN_W,
+        SCREEN_W - 48,
+        SCREEN_H - 8,
+        &format!("v{}", env!("CARGO_PKG_VERSION")).to_string(),
+        1,
+        SHADES[3],
+    );
 }
 
 fn mbc_name(cart_type: u8) -> &'static str {
