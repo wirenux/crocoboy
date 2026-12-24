@@ -18,7 +18,10 @@ use crocoboy::{
 };
 
 use gilrs::Gilrs;
-use minifb::{Key, Scale, Window, WindowOptions};
+use minifb::{
+    Key::{self},
+    MENU_KEY_COMMAND, MENU_KEY_CTRL, Menu, Scale, Window, WindowOptions,
+};
 
 mod audio;
 
@@ -45,6 +48,16 @@ const MOD_NAME: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl"
 };
+
+const NATIVE_MENU: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+const MENU_OPEN: usize = 1;
+const MENU_PAUSE: usize = 2;
+const MENU_SAVE: usize = 3;
+const MENU_LOAD: usize = 4;
+const MENU_RESET: usize = 5;
+
+const MENU_MOD: usize = MENU_KEY_CTRL;
 
 const TURBO_SPEED: u32 = 4;
 
@@ -181,6 +194,33 @@ KEYS:
             },
         )
         .expect("Can't open window");
+
+        let mut file_menu = Menu::new("File").unwrap();
+        file_menu
+            .add_item("Open ROM", MENU_OPEN)
+            .shortcut(Key::O, MENU_MOD)
+            .build();
+
+        let mut game_menu = Menu::new("Game").unwrap();
+        game_menu
+            .add_item("Pause", MENU_PAUSE)
+            .shortcut(Key::P, MENU_MOD)
+            .build();
+        game_menu
+            .add_item("Save", MENU_SAVE)
+            .shortcut(Key::S, MENU_MOD)
+            .build();
+        game_menu
+            .add_item("Load", MENU_LOAD)
+            .shortcut(Key::L, MENU_MOD)
+            .build();
+        game_menu
+            .add_item("Reset", MENU_RESET)
+            .shortcut(Key::R, MENU_MOD)
+            .build();
+
+        w.add_menu(&file_menu);
+        w.add_menu(&game_menu);
         Some(w)
     };
 
@@ -347,6 +387,13 @@ KEYS:
         step_requested = false;
 
         if let Some(window) = window.as_mut() {
+            let menu_id = window.is_menu_pressed(); // BEFORE the closure
+            let m_open = menu_id == Some(MENU_OPEN);
+            let m_pause = menu_id == Some(MENU_PAUSE);
+            let m_save = menu_id == Some(MENU_SAVE);
+            let m_load = menu_id == Some(MENU_LOAD);
+            let m_reset = menu_id == Some(MENU_RESET);
+
             let key_down = |k: Key| {
                 window.is_key_down(k) || debug_window.as_ref().is_some_and(|d| d.is_key_down(k))
             };
@@ -391,15 +438,11 @@ KEYS:
             t_was_down = t_down;
             pad_turbo_was_down = pad.turbo;
 
-            let pause_down = key_down(Key::P);
+            let pause_down = key_down(Key::P) && !super_key;
             let pad_pause = pad.paused && !pad_paused_was_down;
-            if (pause_down && !pause_was_down) || pad_pause {
+            if (pause_down && !pause_was_down) || pad_pause || m_pause {
                 paused = !paused;
-                toast = if paused {
-                    Some(("Paused".to_string(), 120))
-                } else {
-                    Some(("Unpaused".to_string(), 120))
-                }
+                toast = Some((if paused { "Paused" } else { "Unpaused" }.to_string(), 120));
             }
             pause_was_down = pause_down;
             pad_paused_was_down = pad.paused;
@@ -415,9 +458,9 @@ KEYS:
             n_was_down = n_down;
 
             // Cmd+S: save state
-            let save_down = super_key && key_down(Key::S);
+            let save_down = !NATIVE_MENU && super_key && key_down(Key::S);
             let pad_save = pad.save && !pad_save_was_down;
-            if (save_down && !save_was_down) || pad_save {
+            if (save_down && !save_was_down) || pad_save || m_save {
                 if let Some(sp) = &state_path {
                     match save_to_file(sp, &cpu, &bus) {
                         Ok(()) => toast = Some(("Saved!".to_string(), 120)),
@@ -434,9 +477,9 @@ KEYS:
             pad_save_was_down = pad.save;
 
             // Cmd+L: load state
-            let load_down = super_key && key_down(Key::L);
+            let load_down = !NATIVE_MENU && super_key && key_down(Key::L);
             let pad_load = pad.load && !pad_load_was_down;
-            if (load_down && !load_was_down) || pad_load {
+            if (load_down && !load_was_down) || pad_load || m_load {
                 if let Some(sp) = &state_path {
                     match load_from_file(sp, &mut cpu, &mut bus) {
                         Ok(()) => toast = Some(("Loaded!".to_string(), 120)),
@@ -452,9 +495,9 @@ KEYS:
             load_was_down = load_down;
             pad_load_was_down = pad.load;
 
-            let reset_down = super_key & key_down(Key::R);
+            let reset_down = !NATIVE_MENU && super_key & key_down(Key::R);
             let pad_reset = pad.reset && !pad_reset_was_down;
-            if (reset_down && !reset_was_down) || pad_reset {
+            if (reset_down && !reset_was_down) || pad_reset || m_reset {
                 bus.reset();
                 cpu = Cpu::new();
                 paused = false;
@@ -464,8 +507,8 @@ KEYS:
             pad_reset_was_down = pad.reset;
 
             // Cmd+O: open a ROM
-            let open_down = super_key && key_down(Key::O);
-            if open_down && !open_was_down {
+            let open_down = !NATIVE_MENU && super_key && key_down(Key::O);
+            if (open_down && !open_was_down) || m_open {
                 in_menu = false;
                 let picked = rfd::FileDialog::new()
                     .add_filter("Game Boy ROM", &["gb", "gbc"])
@@ -474,6 +517,7 @@ KEYS:
                 if let Some(p) = picked {
                     match load_cart(&p) {
                         Ok(cart) => {
+                            in_menu = false;
                             let name = p
                                 .file_name()
                                 .and_then(|n| n.to_str())

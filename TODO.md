@@ -209,7 +209,7 @@
 
 - [-] fix chomp-chomp flicker chain (in awakening) (not an emulator problem)
 
-- [ ] add every command to the macos topbar
+- [x] add every command to the macos topbar
 
 - [ ] (LAST) update every keybinds in `--help`
 
