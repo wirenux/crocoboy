@@ -176,10 +176,15 @@
 - [x] turbo mode (a real one) (x4)
 
 - [ ] (maybe V1.1 or not idk) LINK cable support over LAN (tcp or udp)
-    - [ ] open a port specified by the user (an put a warning if port is already used)
-    - [ ] ask if the user is a host or a client
-    - [ ] ask the user to the enter ip address and the port of the other computer
-    - [ ] add toast about current action (like "waiting on XXXX")
+    - [x] "backend"
+        - [x] open a port specified by the user (an put a warning if port is already used)
+        - [x] ask if the user is a host or a client
+        - [x] ask the user to the enter ip address and the port of the other computer
+    - [ ] UI
+        - [ ] open a port specified by the user (an put a warning if port is already used)
+        - [ ] ask if the user is a host or a client
+        - [ ] ask the user to the enter ip address and the port of the other computer
+        - [ ] add toast about current action (like "waiting on XXXX")
 
 - [x] add prefix in `.gbstate` with magic byte / signature / info (containing `CROCOBOY-VX.X`)
     - [x] also add a ascii art of a gameboy

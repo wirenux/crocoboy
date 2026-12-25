@@ -12,7 +12,7 @@ use crocoboy::{
     cpu::{self, Cpu},
     gfx::{SHADES, draw_box, draw_rect, draw_text, draw_toast},
     joypad::{PadState, gamepad_state},
-    lan::LanLink,
+    lan::{LanLink, Packet},
     menu::{InGameMenu, MenuAction, home_menu},
     ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W},
     state::Reader,
@@ -111,7 +111,7 @@ KEYS:
         let mut it = args.iter();
         let mut found = None;
         while let Some(a) = it.next() {
-            if a == "--frames" {
+            if a == "--frames" || a == "--host" || a == "--join" {
                 it.next();
                 continue;
             }
@@ -158,6 +158,44 @@ KEYS:
 
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
+
+    let flag_value = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+
+    let mut link: Option<LanLink> = if let Some(port) = flag_value("--host") {
+        let port: u16 = port.parse().unwrap_or_else(|_| {
+            eprintln!("Invalid port");
+            process::exit(1)
+        });
+        println!("Waiting for a client on port {port}...");
+        let l = LanLink::host(port).unwrap_or_else(|e| {
+            eprintln!("Host failed: {e}");
+            process::exit(1)
+        });
+        println!("Client connected");
+        Some(l)
+    } else if let Some(addr) = flag_value("--join") {
+        let (ip, port) = addr.rsplit_once(':').unwrap_or_else(|| {
+            eprintln!("Use --join <ip>:<port>");
+            process::exit(1)
+        });
+        let port: u16 = port.parse().unwrap_or_else(|_| {
+            eprintln!("Invalid port");
+            process::exit(1)
+        });
+        let l = LanLink::join(ip, port).unwrap_or_else(|e| {
+            eprintln!("Join failed: {e}");
+            process::exit(1)
+        });
+        println!("Connected to {addr}");
+        Some(l)
+    } else {
+        None
+    };
 
     let mut audio = if headless {
         None
@@ -370,7 +408,7 @@ KEYS:
                     break;
                 }
 
-                run_frame(&mut cpu, &mut bus);
+                run_frame(&mut cpu, &mut bus, &mut link);
                 frames_run += 1;
 
                 if let Some(audio) = audio.as_mut() {
@@ -726,11 +764,51 @@ fn confirm_quit(parent: &Window) -> bool {
         == rfd::MessageDialogResult::Yes
 }
 
-fn run_frame(cpu: &mut Cpu, bus: &mut Bus) {
+fn pump_serial(bus: &mut Bus, link: &mut Option<LanLink>) {
+    if let Some(byte) = bus.take_serial_out() {
+        match link.as_mut() {
+            Some(l) => {
+                if l.send_clock(byte).is_err() {
+                    *link = None;
+                    bus.serial_reply(0xFF);
+                }
+            }
+            None => {
+                print!("{}", byte as char);
+                let _ = io::Write::flush(&mut io::stdout());
+                bus.serial_reply(0xFF);
+            }
+        }
+    }
+
+    let Some(l) = link.as_mut() else { return };
+    let mut failed = false;
+
+    while let Some(packet) = l.poll() {
+        match packet {
+            Packet::Clock(byte) => {
+                let reply = bus.serial_clocked_by_peer(byte);
+                if l.send_reply(reply).is_err() {
+                    failed = true;
+                    break;
+                }
+            }
+            Packet::Reply(byte) => bus.serial_reply(byte),
+        }
+    }
+
+    if failed || !l.is_alive() {
+        *link = None;
+        bus.serial_reply(0xFF);
+    }
+}
+
+fn run_frame(cpu: &mut Cpu, bus: &mut Bus, link: &mut Option<LanLink>) {
     let mut elapsed = 0;
     while !bus.ppu.frame_ready && elapsed < 70_224 {
         let cycles = cpu.step(bus);
         bus.tick(cycles);
+        pump_serial(bus, link);
         elapsed += cycles;
     }
     bus.ppu.frame_ready = false;

@@ -1,5 +1,3 @@
-use std::io::{self, Write};
-
 use crate::apu::Apu;
 use crate::cartridge::Cartridge;
 use crate::joypad::Joypad;
@@ -34,6 +32,8 @@ pub struct Bus {
     rtc_latch: u8,
     rtc_cycles: u32,
     mbc5: bool,
+    serial_out: Option<u8>,
+    serial_waiting: bool,
 }
 
 impl Bus {
@@ -82,6 +82,8 @@ impl Bus {
             rtc_latch: 0xFF,
             rtc_cycles: 0,
             mbc5,
+            serial_out: None,
+            serial_waiting: false,
         }
     }
 
@@ -264,11 +266,10 @@ impl Bus {
             0xFF00 => self.joypad.write(value),
             0xFF01 => self.sb = value,
             0xFF02 => {
-                self.sc = value;
-                if value & 0x80 != 0 {
-                    print!("{}", self.sb as char);
-                    let _ = io::stdout().flush();
-                    self.sc &= !0x80;
+                self.sc = value | 0x7E;
+                if value & 0x81 == 0x81 {
+                    self.serial_out = Some(self.sb);
+                    self.serial_waiting = true;
                 }
             }
             0xFF04 => self.div_counter = 0,
@@ -491,6 +492,31 @@ impl Bus {
         fresh.rtc_latched = self.rtc_latched;
         fresh.rtc_cycles = self.rtc_cycles;
         *self = fresh;
+    }
+
+    pub fn take_serial_out(&mut self) -> Option<u8> {
+        self.serial_out.take()
+    }
+
+    pub fn serial_clocked_by_peer(&mut self, byte: u8) -> u8 {
+        if self.sc & 0x81 == 0x80 {
+            let reply = self.sb;
+            self.sb = byte;
+            self.sc &= !0x80;
+            self.request_interrupt(3);
+            reply
+        } else {
+            0xFF
+        }
+    }
+
+    pub fn serial_reply(&mut self, byte: u8) {
+        if self.serial_waiting {
+            self.serial_waiting = false;
+            self.sb = byte;
+            self.sc &= !0x80;
+            self.request_interrupt(3);
+        }
     }
 }
 

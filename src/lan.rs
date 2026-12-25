@@ -1,16 +1,54 @@
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::thread;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Packet {
+    Clock(u8),
+    Reply(u8),
+}
 
 pub struct LanLink {
     stream: TcpStream,
+    rx: Receiver<Packet>,
+    alive: Arc<AtomicBool>,
 }
 
 impl LanLink {
+    fn from_stream(stream: TcpStream) -> io::Result<Self> {
+        stream.set_nodelay(true)?;
+        let mut reader = stream.try_clone()?;
+        let (tx, rx) = mpsc::channel();
+        let alive = Arc::new(AtomicBool::new(true));
+        let alive_thread = alive.clone();
+
+        thread::spawn(move || {
+            let mut buf = [0u8; 2];
+            while reader.read_exact(&mut buf).is_ok() {
+                let packet = match buf[0] {
+                    0 => Packet::Clock(buf[1]),
+                    1 => Packet::Reply(buf[1]),
+                    _ => continue,
+                };
+                if tx.send(packet).is_err() {
+                    break;
+                }
+            }
+            alive_thread.store(false, Ordering::Relaxed);
+        });
+
+        Ok(Self { stream, rx, alive })
+    }
+
     pub fn host(port: u16) -> io::Result<Self> {
         let listener = TcpListener::bind(("0.0.0.0", port))?;
         let (stream, _client_addr) = listener.accept()?;
-        stream.set_nodelay(true)?;
-        Ok(Self { stream })
+        Self::from_stream(stream)
     }
 
     pub fn join(host_ip: &str, port: u16) -> std::io::Result<Self> {
@@ -20,17 +58,22 @@ impl LanLink {
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Invalid IP Address"))?;
 
         let stream = TcpStream::connect((ip, port))?;
-        stream.set_nodelay(true)?;
-        Ok(Self { stream })
+        Self::from_stream(stream)
     }
 
-    pub fn transfer_byte(&mut self, sb_out: u8) -> io::Result<u8> {
-        self.stream.write_all(&[sb_out])?;
+    pub fn send_clock(&mut self, byte: u8) -> io::Result<()> {
+        self.stream.write_all(&[0, byte])
+    }
 
-        let mut sb_in = [0u8; 1];
-        self.stream.read_exact(&mut sb_in)?;
-        println!("Sent: {sb_out:#04X} | Received: {:#04X}", sb_in[0]);
+    pub fn send_reply(&mut self, byte: u8) -> io::Result<()> {
+        self.stream.write_all(&[1, byte])
+    }
 
-        Ok(sb_in[0])
+    pub fn poll(&self) -> Option<Packet> {
+        self.rx.try_recv().ok()
+    }
+
+    pub fn is_alive(&self) -> bool {
+        self.alive.load(Ordering::Relaxed)
     }
 }
