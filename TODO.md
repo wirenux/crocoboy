@@ -213,13 +213,13 @@
 
 - [ ] (LAST) update every keybinds in `--help`
 
-- [ ] (BEFORE LAST) create an icon (maybe just the gameboy pixel art from DMGTile)
+- [ ] (BEFORE LAST) steal icon from DMGTile and remove it from readme.md (of DMGTile)
 
-- [ ] (LAST) add a `.md` file to show progress of the emulator with date end screenshots
+- [?] (LAST) add a `.md` file to show progress of the emulator with date end screenshots
 
 - [ ] (LAST) remove data from link cable to text
 
-- [?] add snake.gb to github release
+- [-] add snake.gb to github release
 
 # readme
 
