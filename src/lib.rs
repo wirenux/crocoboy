@@ -6,6 +6,7 @@ pub mod cartridge;
 pub mod cpu;
 pub mod gfx;
 pub mod joypad;
+pub mod lan;
 pub mod menu;
 pub mod opcode;
 pub mod ppu;

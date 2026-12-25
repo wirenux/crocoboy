@@ -1,5 +1,5 @@
 use std::{
-    env, fs,
+    env, fs, io,
     path::{Path, PathBuf},
     process, thread,
     time::{Duration, Instant},
@@ -12,6 +12,7 @@ use crocoboy::{
     cpu::{self, Cpu},
     gfx::{SHADES, draw_box, draw_rect, draw_text, draw_toast},
     joypad::{PadState, gamepad_state},
+    lan::LanLink,
     menu::{InGameMenu, MenuAction, home_menu},
     ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W},
     state::Reader,
