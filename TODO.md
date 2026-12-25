@@ -212,6 +212,8 @@
 
 - [x] add every command to the macos topbar
 
+- [ ] detect if user use WAYLAND if yes add a println!() with color saying that you need to put a specific thing before anything else
+
 - [ ] (LAST) update every keybinds in `--help`
 
 - [ ] (BEFORE LAST) steal icon from DMGTile and remove it from readme.md (of DMGTile)
