@@ -64,6 +64,43 @@ pub fn draw_rect(
     }
 }
 
+pub fn draw_line(
+    buf: &mut [u32],
+    buf_w: usize,
+    x0: usize,
+    y0: usize,
+    x1: usize,
+    y1: usize,
+    color: u32,
+) {
+    let mut x0 = x0 as isize;
+    let mut y0 = y0 as isize;
+    let x1 = x1 as isize;
+    let y1 = y1 as isize;
+
+    let dx = (x1 - x0).abs();
+    let dy = -(y1 - y0).abs();
+    let sx = if x0 < x1 { 1 } else { -1 };
+    let sy = if y0 < y1 { 1 } else { -1 };
+    let mut err = dx + dy;
+
+    loop {
+        plot_pixel(buf, buf_w, x0, y0, color);
+        if x0 == x1 && y0 == y1 {
+            break;
+        }
+        let e2 = 2 * err;
+        if e2 >= dy {
+            err += dy;
+            x0 += sx;
+        }
+        if e2 <= dx {
+            err += dx;
+            y0 += sy;
+        }
+    }
+}
+
 pub fn draw_box(
     buf: &mut [u32],
     buf_w: usize,
@@ -100,4 +137,39 @@ pub fn draw_toast(buf: &mut [u32], msg: &str) {
     );
 
     draw_text(buf, SCREEN_W, x + pad, y + pad, msg, scale, SHADES[0]);
+}
+
+pub fn draw_input(buf: &mut [u32], input_text: &str) {
+    const PAD: usize = 8;
+    const GLYPH_W: usize = 8;
+    const GLYPH_H: usize = 8;
+
+    let scale = 1;
+    let text_w = input_text.chars().count() * GLYPH_W * scale;
+    let text_h = GLYPH_H * scale;
+
+    let underline_gap = 2 * scale;
+    let box_w = text_w + PAD * 2;
+    let box_h = text_h + underline_gap + PAD * 2;
+
+    let x = SCREEN_W.saturating_sub(box_w) / 2;
+    let y = SCREEN_H.saturating_sub(box_h) / 2;
+
+    draw_box(buf, SCREEN_W, x, y, box_w, box_h, SHADES[0], SHADES[3]);
+
+    let line_y = y + PAD + text_h + underline_gap;
+    let line_x0 = x + PAD;
+    let line_x1 = (x + box_w).saturating_sub(PAD);
+
+    draw_line(buf, SCREEN_W, line_x0, line_y, line_x1, line_y, SHADES[3]);
+
+    draw_text(
+        buf,
+        SCREEN_W,
+        x + PAD,
+        y + PAD,
+        input_text,
+        scale,
+        SHADES[3],
+    );
 }

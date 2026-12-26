@@ -13,6 +13,8 @@ pub enum MenuAction {
     Save,
     Load,
     Reset,
+    Host,
+    Join,
     Quit,
 }
 
@@ -21,7 +23,7 @@ pub struct InGameMenu {
     pub cursor: usize,
 }
 
-const MENU_ITEM: [&str; 5] = ["Resume", "Save", "Load", "Reset", "Quit"];
+const MENU_ITEM: [&str; 7] = ["Resume", "Save", "Load", "Reset", "Host", "Join", "Quit"];
 
 impl InGameMenu {
     pub fn new() -> Self {
@@ -44,6 +46,8 @@ impl InGameMenu {
                 1 => MenuAction::Save,
                 2 => MenuAction::Load,
                 3 => MenuAction::Reset,
+                4 => MenuAction::Host,
+                5 => MenuAction::Join,
                 _ => MenuAction::Quit,
             };
         }

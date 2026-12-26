@@ -10,7 +10,7 @@ use crocoboy::{
     bus::Bus,
     cartridge::Cartridge,
     cpu::{self, Cpu},
-    gfx::{SHADES, draw_box, draw_rect, draw_text, draw_toast},
+    gfx::{self, SHADES, draw_box, draw_rect, draw_text, draw_toast},
     joypad::{PadState, gamepad_state},
     lan::{LanLink, Packet, Pending},
     menu::{InGameMenu, MenuAction, home_menu},
@@ -321,6 +321,12 @@ KEYS:
 
     let mut menu = InGameMenu::new();
 
+    let mut input_mode: Option<&'static str> = None;
+    let mut input_buf = String::new();
+    let mut input_enter_was_down = false;
+    let mut input_esc_was_down = false;
+    let mut input_bksp_was_down = false;
+
     loop {
         let pad = gilrs.as_mut().map_or(PadState::default(), gamepad_state);
 
@@ -363,7 +369,7 @@ KEYS:
 
         let stepping = step_requested;
 
-        if !frozen && (!paused || stepping) && !in_menu && !menu.open {
+        if !frozen && (!paused || stepping) && !in_menu && !menu.open && input_mode.is_none() {
             if let Some(w) = &window {
                 let mut dpad = 0u8;
 
@@ -635,7 +641,65 @@ KEYS:
                 }
             }
 
-            if menu.open {
+            if let Some(mode) = input_mode {
+                let esc_now = window.is_key_down(Key::Escape);
+                let enter_now = window.is_key_down(Key::Enter);
+                let bksp_now = window.is_key_down(Key::Backspace);
+
+                if esc_now && !input_esc_was_down {
+                    input_mode = None;
+                    menu.open = true; // back to menu
+                } else if enter_now && !input_enter_was_down {
+                    let val = input_buf.trim().to_string();
+                    if mode == "host" {
+                        if let Ok(port) = val.parse::<u16>() {
+                            pending = Some(LanLink::start_host(port));
+                            toast = Some((format!("Hosting on: {port}"), 120));
+                            input_mode = None;
+                        } else {
+                            toast = Some(("Invalid port".to_string(), 120));
+                        }
+                    } else if let Some((ip, p)) = val.rsplit_once(':') {
+                        if let Ok(port) = p.parse::<u16>() {
+                            pending = Some(LanLink::start_join(ip, port));
+                            toast = Some((format!("Joining {val}"), 120));
+                            input_mode = None;
+                        } else {
+                            toast = Some(("Invalid port".to_string(), 120));
+                        }
+                    } else {
+                        toast = Some(("Use ip:port".to_string(), 120));
+                    }
+                } else {
+                    let shift =
+                        window.is_key_down(Key::LeftShift) || window.is_key_down(Key::RightShift);
+                    for k in window.get_keys_pressed(minifb::KeyRepeat::No) {
+                        match k {
+                            Key::Backspace => {
+                                input_buf.pop();
+                            }
+                            Key::Key0 | Key::NumPad0 => input_buf.push('0'),
+                            Key::Key1 | Key::NumPad1 => input_buf.push('1'),
+                            Key::Key2 | Key::NumPad2 => input_buf.push('2'),
+                            Key::Key3 | Key::NumPad3 => input_buf.push('3'),
+                            Key::Key4 | Key::NumPad4 => input_buf.push('4'),
+                            Key::Key5 | Key::NumPad5 => input_buf.push('5'),
+                            Key::Key6 | Key::NumPad6 => input_buf.push('6'),
+                            Key::Key7 | Key::NumPad7 => input_buf.push('7'),
+                            Key::Key8 | Key::NumPad8 => input_buf.push('8'),
+                            Key::Key9 | Key::NumPad9 => input_buf.push('9'),
+                            Key::Period | Key::NumPadDot => input_buf.push('.'),
+                            Key::Semicolon if mode == "join" && shift => input_buf.push(':'),
+                            _ => {}
+                        }
+                    }
+                }
+
+                input_esc_was_down = esc_now;
+                input_enter_was_down = enter_now;
+
+                gfx::draw_input(&mut pixels, &input_buf);
+            } else if menu.open {
                 match menu.update(up_pressed, down_pressed, enter_pressed) {
                     MenuAction::Resume => menu.open = false,
                     MenuAction::Save => {
@@ -664,6 +728,18 @@ KEYS:
                         cpu = Cpu::new();
                         menu.open = false;
                     }
+                    MenuAction::Host => {
+                        menu.open = false;
+                        input_mode = Some("host");
+                        input_buf = "7777".into();
+                        input_enter_was_down = window.is_key_down(Key::Enter);
+                    }
+                    MenuAction::Join => {
+                        menu.open = false;
+                        input_mode = Some("join");
+                        input_buf = "127.0.0.1:7777".into();
+                        input_enter_was_down = window.is_key_down(Key::Enter);
+                    }
                     MenuAction::Quit => {
                         if confirm_quit(window) {
                             break;
@@ -672,10 +748,10 @@ KEYS:
                     }
                     MenuAction::None => {}
                 }
-            }
 
-            if menu.open {
-                menu.draw(&mut pixels);
+                if menu.open {
+                    menu.draw(&mut pixels);
+                }
             }
 
             // toast
