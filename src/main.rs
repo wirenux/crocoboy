@@ -12,7 +12,7 @@ use crocoboy::{
     cpu::{self, Cpu},
     gfx::{SHADES, draw_box, draw_rect, draw_text, draw_toast},
     joypad::{PadState, gamepad_state},
-    lan::{LanLink, Packet},
+    lan::{LanLink, Packet, Pending},
     menu::{InGameMenu, MenuAction, home_menu},
     ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W},
     state::Reader,
@@ -166,18 +166,15 @@ KEYS:
             .cloned()
     };
 
-    let mut link: Option<LanLink> = if let Some(port) = flag_value("--host") {
+    let mut link: Option<LanLink> = None;
+
+    let mut pending: Option<Pending> = if let Some(port) = flag_value("--host") {
         let port: u16 = port.parse().unwrap_or_else(|_| {
             eprintln!("Invalid port");
             process::exit(1)
         });
         println!("Waiting for a client on port {port}...");
-        let l = LanLink::host(port).unwrap_or_else(|e| {
-            eprintln!("Host failed: {e}");
-            process::exit(1)
-        });
-        println!("Client connected");
-        Some(l)
+        Some(LanLink::start_host(port))
     } else if let Some(addr) = flag_value("--join") {
         let (ip, port) = addr.rsplit_once(':').unwrap_or_else(|| {
             eprintln!("Use --join <ip>:<port>");
@@ -187,12 +184,7 @@ KEYS:
             eprintln!("Invalid port");
             process::exit(1)
         });
-        let l = LanLink::join(ip, port).unwrap_or_else(|e| {
-            eprintln!("Join failed: {e}");
-            process::exit(1)
-        });
-        println!("Connected to {addr}");
-        Some(l)
+        Some(LanLink::start_join(ip, port))
     } else {
         None
     };
@@ -331,6 +323,22 @@ KEYS:
 
     loop {
         let pad = gilrs.as_mut().map_or(PadState::default(), gamepad_state);
+
+        if let Some(p) = &pending {
+            if let Some(result) = p.poll() {
+                pending = None;
+                match result {
+                    Ok(l) => {
+                        link = Some(l);
+                        toast = Some(("Link connected!".to_string(), 120));
+                    }
+                    Err(e) => {
+                        eprintln!("Link failed: {e}");
+                        toast = Some(("Link failed".to_string(), 120));
+                    }
+                }
+            }
+        }
 
         if let Some(w) = &window {
             if !w.is_open() {
