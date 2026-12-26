@@ -241,7 +241,7 @@ can use all dpad key at ounce
 pass `cpu_instrs.gb`
 pass `instr_timing.gb`
 
-have mbc1
+have mbc1, 2, 3, 5
 
 ai usage: understanding some opcode (but no code) & generating test code (just copy/paste) & help understand the PPU and how to implement it & debug hard ppu concept & for debugging timing related bug & plan apu implementation (but all code is written by me)
 
