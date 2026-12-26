@@ -1,4 +1,4 @@
-use crate::gfx::{SHADES, draw_box, draw_rect, draw_text};
+use crate::gfx::{SHADES, draw_box, draw_text};
 use crate::ppu::{SCREEN_H, SCREEN_W};
 
 const MOD_NAME: &str = if cfg!(target_os = "macos") {

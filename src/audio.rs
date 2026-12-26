@@ -1,7 +1,7 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ringbuf::{
     HeapRb,
-    traits::{Consumer, Observer, Producer, Split},
+    traits::{Consumer, Producer, Split},
 };
 
 pub struct AudioPlayer {
@@ -43,7 +43,7 @@ impl AudioPlayer {
         let channels = config.channels as usize;
 
         let ring = HeapRb::<f32>::new(8192);
-        let (mut producer, mut consumer) = ring.split();
+        let (producer, mut consumer) = ring.split();
 
         let stream = match sample_format {
             cpal::SampleFormat::F32 => device
@@ -96,5 +96,11 @@ impl AudioPlayer {
             self.pos -= 1.0;
             self.prev = s;
         }
+    }
+}
+
+impl Default for AudioPlayer {
+    fn default() -> Self {
+        Self::new()
     }
 }

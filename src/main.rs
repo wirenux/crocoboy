@@ -1,7 +1,7 @@
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
-    process, thread,
+    process,
     time::{Duration, Instant},
 };
 
@@ -9,8 +9,8 @@ use crocoboy::{
     boot,
     bus::Bus,
     cartridge::Cartridge,
-    cpu::{self, Cpu},
-    gfx::{self, SHADES, draw_box, draw_rect, draw_text, draw_toast},
+    cpu::Cpu,
+    gfx::{self, SHADES, draw_box, draw_text, draw_toast},
     joypad::{PadState, gamepad_state},
     lan::{LanLink, Packet, Pending},
     menu::{InGameMenu, MenuAction, home_menu},
@@ -21,7 +21,7 @@ use crocoboy::{
 use gilrs::Gilrs;
 use minifb::{
     Key::{self},
-    MENU_KEY_COMMAND, MENU_KEY_CTRL, Menu, Scale, Window, WindowOptions,
+    MENU_KEY_CTRL, Menu, Scale, Window, WindowOptions,
 };
 
 mod audio;
@@ -275,7 +275,6 @@ KEYS:
     let mut state_path: Option<PathBuf> =
         arg.as_ref().map(|p| Path::new(p).with_extension("gbstate"));
 
-    let mut toast_state: bool = true;
     let mut toast: Option<(String, u32)> = if !in_menu {
         Some((shorten(&rom_name, 18), 180))
     } else {
@@ -297,7 +296,6 @@ KEYS:
             boot::play(w, &mut pixels, &SHADES, "wirenux", &mut gilrs, &mut push);
         }
     }
-    next_frame = Instant::now();
 
     let mut frames_run = 0u32;
     let mut fps_timer = Instant::now();
@@ -325,7 +323,6 @@ KEYS:
     let mut input_buf = String::new();
     let mut input_enter_was_down = false;
     let mut input_esc_was_down = false;
-    let mut input_bksp_was_down = false;
 
     let mut eat_enter = false;
 
@@ -650,7 +647,6 @@ KEYS:
             if let Some(mode) = input_mode {
                 let esc_now = window.is_key_down(Key::Escape);
                 let enter_now = window.is_key_down(Key::Enter);
-                let bksp_now = window.is_key_down(Key::Backspace);
 
                 if esc_now && !input_esc_was_down {
                     input_mode = None;

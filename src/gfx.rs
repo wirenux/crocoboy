@@ -1,3 +1,4 @@
+#[allow(unused_imports)]
 use crate::ppu::{DEBUG_H, DEBUG_W, SCREEN_H, SCREEN_W};
 use font8x8::{BASIC_FONTS, UnicodeFonts};
 
