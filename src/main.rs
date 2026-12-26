@@ -327,6 +327,8 @@ KEYS:
     let mut input_esc_was_down = false;
     let mut input_bksp_was_down = false;
 
+    let mut eat_enter = false;
+
     loop {
         let pad = gilrs.as_mut().map_or(PadState::default(), gamepad_state);
 
@@ -396,7 +398,11 @@ KEYS:
                 if w.is_key_down(Key::RightShift) {
                     buttons |= 1 << 2;
                 } // Select
-                if w.is_key_down(Key::Enter) {
+                if eat_enter {
+                    if !w.is_key_down(Key::Enter) {
+                        eat_enter = false;
+                    }
+                } else if w.is_key_down(Key::Enter) {
                     buttons |= 1 << 3;
                 } // Start
 
@@ -466,7 +472,7 @@ KEYS:
             dn_was_down = dn_now;
 
             let ent_now = key_down(Key::Enter) || (pad.buttons & 0b11) != 0;
-            let enter_pressed = ent_now && !ent_was_down;
+            let enter_pressed = !eat_enter && ent_now && !ent_was_down;
             ent_was_down = ent_now;
 
             let m_down = key_down(Key::M);
@@ -656,6 +662,7 @@ KEYS:
                             pending = Some(LanLink::start_host(port));
                             toast = Some((format!("Hosting on: {port}"), 120));
                             input_mode = None;
+                            eat_enter = true;
                         } else {
                             toast = Some(("Invalid port".to_string(), 120));
                         }
@@ -664,6 +671,7 @@ KEYS:
                             pending = Some(LanLink::start_join(ip, port));
                             toast = Some((format!("Joining {val}"), 120));
                             input_mode = None;
+                            eat_enter = true;
                         } else {
                             toast = Some(("Invalid port".to_string(), 120));
                         }
