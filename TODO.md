@@ -226,7 +226,7 @@
 
 - [?] (LAST) add a `.md` file to show progress of the emulator with date end screenshots
 
-- [ ] (LAST) remove data from link cable to text
+- [x] (LAST) remove data from link cable to text
 
 - [-] add snake.gb to github release
 
