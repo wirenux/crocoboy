@@ -81,23 +81,42 @@ USAGE:
     crocoboy [ROM] [OPTIONS]
 
 ARGS:
-    [ROM]           Path to a .gb ROM (without it, the menu starts)
+    [ROM]               Path to a .gb ROM (without it, the menu starts)
 
 OPTIONS:
-    --debug         Open the VRAM viewer window
-    --headless      Run without windows (needs a ROM)
-    --frames <N>    Stop after N frames (freeze in window mode, exit in headless)
-    --help          Print this help
+    --debug             Open the VRAM viewer window
+    --headless          Run without windows (needs a ROM)
+    --frames <N>        Stop after N frames (freeze in window mode, exit in headless)
+    --no-boot           Skip the boot animation
+    --host <PORT>       Host a link cable session over LAN
+    --join <IP:PORT>    Join a link cable session over LAN
+    --help              Print this help
 
 KEYS:
-    Arrows          D-pad
-    X / Z           A / B
-    Enter           Start
-    Right Shift     Select
-    M               Switch VRAM map (9800 / 9C00) (only if `--debug` if there)
-    {m}+S / {m}+L   Save / load state
-    {m}+O           Open a ROM
-    Escape          Quit",
+    Arrows              D-pad
+    X / Z               A / B
+    Enter               Start
+    Right Shift         Select
+    Escape              Open / close the in-game menu
+    P                   Pause / unpause
+    N                   Step one frame (pauses)
+    T                   Toggle turbo
+    G                   Set the program counter (hex address)
+    M                   Switch VRAM map (9800 / 9C00) (only with --debug)
+    {m}+S / {m}+L       Save / load state
+    {m}+R               Reset
+    {m}+O               Open a ROM
+
+GAMEPAD:
+    D-pad / Left stick  D-pad
+    East / South        A / B
+    Start / Select      Start / Select
+    RT + Start          Save state
+    RT + Select         Load state
+    RT + West           Reset
+    RT + North          Toggle turbo
+    LT + RT             Pause / unpause
+    L3 + R3             Open / close the in-game menu",
             env!("CARGO_PKG_VERSION"),
             m = MOD_NAME
         );

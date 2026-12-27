@@ -224,7 +224,7 @@
 
 - [-] detect if user use WAYLAND if yes add a println!() with color saying that you need to put a specific thing before anything else
 
-- [ ] (LAST) update every keybinds in `--help`
+- [x] (LAST) update every keybinds in `--help`
 
 - [ ] (BEFORE LAST) steal icon from DMGTile and remove it from readme.md (of DMGTile)
 
@@ -282,3 +282,5 @@ https://youtu.be/B7seNuQncvU?si=btAGzS_m9fI4V1yv
 https://youtu.be/lgWQt2RTUjY?si=pPm3ww2-d9J9aOsW
 
 https://www.youtube.com/watch?v=JY-7JNXJgH8
+
+https://github.com/wirenux/CuneGameboy/
