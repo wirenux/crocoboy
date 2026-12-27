@@ -202,6 +202,10 @@
 
 - [x] once mbc5 is added test gbc gb compatible game (like link's awakening dx)
 
+- [x] add WAYLAND_DISPLAY fix
+
+- [x] no cmd window on windows
+
 - [ ] being able to change PC position
 
 - [x] remove the fps limiter (from mini_fb) and build one

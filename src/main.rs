@@ -63,6 +63,11 @@ const MENU_MOD: usize = MENU_KEY_CTRL;
 const TURBO_SPEED: u32 = 4;
 
 fn main() {
+    #![cfg_attr(
+        all(target_os = "windows", not(debug_assertions)),
+        windows_subsystem = "windows"
+    )]
+
     let args: Vec<String> = env::args().skip(1).collect();
 
     let headless = args.iter().any(|a| a == "--headless");
@@ -158,6 +163,11 @@ KEYS:
 
     let mut bus = Bus::new(cart);
     let mut cpu = Cpu::new();
+
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("DISPLAY").is_some() {
+        unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+    }
 
     let flag_value = |name: &str| {
         args.iter()
