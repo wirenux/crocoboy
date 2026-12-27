@@ -365,6 +365,14 @@ impl Cpu {
         self.ime_pending = r.bool();
         self.halted = r.bool();
     }
+
+    pub fn set_pc(&mut self, addr: u16) {
+        self.pc = addr;
+    }
+
+    pub fn pc(&self) -> u16 {
+        self.pc
+    }
 }
 
 impl Default for Cpu {

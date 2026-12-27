@@ -206,7 +206,7 @@
 
 - [x] no cmd window on windows
 
-- [ ] being able to change PC position
+- [x] being able to change PC position
 
 - [x] remove the fps limiter (from mini_fb) and build one
 
@@ -222,7 +222,7 @@
 
 - [x] add every command to the macos topbar
 
-- [ ] detect if user use WAYLAND if yes add a println!() with color saying that you need to put a specific thing before anything else
+- [-] detect if user use WAYLAND if yes add a println!() with color saying that you need to put a specific thing before anything else
 
 - [ ] (LAST) update every keybinds in `--help`
 

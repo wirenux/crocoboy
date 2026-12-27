@@ -278,6 +278,7 @@ KEYS:
     let mut reset_was_down = false;
     let mut n_was_down = false;
     let mut step_requested = false;
+    let mut g_was_down = false;
 
     let mut turbo = false;
     let mut t_was_down = false;
@@ -488,6 +489,14 @@ KEYS:
             }
             m_was_down = m_down;
 
+            let g_down = key_down(Key::G);
+            if g_down && !g_was_down && !in_menu && input_mode.is_none() {
+                input_mode = Some("pc");
+                input_buf = format!("{:04X}", cpu.pc());
+                input_enter_was_down = true;
+            }
+            g_was_down = g_down;
+
             let t_down = key_down(Key::T);
             let pad_turbo = pad.turbo && !pad_turbo_was_down;
             if (t_down && !t_was_down) || pad_turbo {
@@ -663,7 +672,16 @@ KEYS:
                     menu.open = true; // back to menu
                 } else if enter_now && !input_enter_was_down {
                     let val = input_buf.trim().to_string();
-                    if mode == "host" {
+                    if mode == "pc" {
+                        if let Ok(addr) = u16::from_str_radix(&val, 16) {
+                            cpu.set_pc(addr);
+                            toast = Some((format!("PC={addr:04X}"), 120));
+                            input_mode = None;
+                            eat_enter = true;
+                        } else {
+                            toast = Some(("Invalid hex".to_string(), 120));
+                        }
+                    } else if mode == "host" {
                         if let Ok(port) = val.parse::<u16>() {
                             pending = Some(LanLink::start_host(port));
                             toast = Some((format!("Hosting on: {port}"), 120));
@@ -692,6 +710,12 @@ KEYS:
                             Key::Backspace => {
                                 input_buf.pop();
                             }
+                            Key::A if mode == "pc" => input_buf.push('A'),
+                            Key::B if mode == "pc" => input_buf.push('B'),
+                            Key::C if mode == "pc" => input_buf.push('C'),
+                            Key::D if mode == "pc" => input_buf.push('D'),
+                            Key::E if mode == "pc" => input_buf.push('E'),
+                            Key::F if mode == "pc" => input_buf.push('F'),
                             Key::Key0 | Key::NumPad0 => input_buf.push('0'),
                             Key::Key1 | Key::NumPad1 => input_buf.push('1'),
                             Key::Key2 | Key::NumPad2 => input_buf.push('2'),
