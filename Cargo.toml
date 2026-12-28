@@ -15,7 +15,7 @@ include = [
     "src/**",
     "examples/**",
     "build.rs",
-    "assets/**",
+    "assets/icon.ico",
     "Cargo.toml",
     "Cargo.lock",
     "README.md",
