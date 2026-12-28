@@ -226,7 +226,7 @@
 
 - [x] (LAST) update every keybinds in `--help`
 
-- [ ] (BEFORE LAST) steal icon from DMGTile and remove it from readme.md (of DMGTile)
+- [x] Make own icon
 
 - [?] (LAST) add a `.md` file to show progress of the emulator with date end screenshots
 
