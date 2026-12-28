@@ -234,7 +234,7 @@
 
 - [-] add snake.gb to github release
 
-- [ ] add a github CI
+- [?] add a github CI
 
 # readme
 
