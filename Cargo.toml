@@ -3,6 +3,11 @@ name = "crocoboy"
 version = "0.1.0"
 edition = "2024"
 default-run = "crocoboy"
+description = "A Game Boy emulator written in Rust"
+authors = ["wirenux"]
+keywords = ["emulator", "gameboy", "gb", "mini_fb", "lan"]
+categories = ["emulators", "command-line-utilities"]
+exclude = ["assets/", "TODO.md"]
 
 [dependencies]
 cpal = "0.18.2"
@@ -12,5 +17,25 @@ minifb = "0.29.0"
 rfd = "0.18.0"
 ringbuf = "0.6.0"
 
+[build-dependencies]
+winresource = "0.1"
+
 [profile.dev]
 opt-level = 3
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[package.metadata.packager]
+product-name = "CrocoBoy"
+identifier = "com.wirenux.crocoboy"
+out-dir = "dist"
+binaries = [{ path = "crocoboy", main = true }]
+icons = ["assets/icon.png", "assets/icon.icns", "assets/icon.ico"]
+
+[[package.metadata.packager.file-associations]]
+extensions = ["gb", "gbc"]
+mime-type = "application/x-gameboy-rom"
+description = "Game Boy ROM"

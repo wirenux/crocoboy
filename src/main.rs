@@ -1,3 +1,8 @@
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -63,10 +68,6 @@ const MENU_MOD: usize = MENU_KEY_CTRL;
 const TURBO_SPEED: u32 = 4;
 
 fn main() {
-    #![cfg_attr(
-        all(target_os = "windows", not(debug_assertions)),
-        windows_subsystem = "windows"
-    )]
 
     let args: Vec<String> = env::args().skip(1).collect();
 
