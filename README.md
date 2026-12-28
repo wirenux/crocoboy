@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="assets/logo-x16.png" height="256px" />
+    <img src="assets/logo-x8.png" height="256px" />
     <h1 align="center">Crocoboy</h1>
 </p>
 
