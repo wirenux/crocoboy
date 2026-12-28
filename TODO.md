@@ -236,6 +236,8 @@
 
 - [?] add a github CI
 
+- [x] Ready for V1.0
+
 # readme
 
 say that some of the opcode are from an old project so it was fast ?
