@@ -12,4 +12,4 @@ windows:
 	cargo xwin build --release --bin crocoboy --target x86_64-pc-windows-msvc
 	cp target/x86_64-pc-windows-msvc/release/crocoboy.exe dist/windows/CrocoBoy.exe
 
-all: arm64 intel
+all: arm64 intel windows
