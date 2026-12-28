@@ -234,6 +234,8 @@
 
 - [-] add snake.gb to github release
 
+- [ ] add a github CI
+
 # readme
 
 say that some of the opcode are from an old project so it was fast ?
