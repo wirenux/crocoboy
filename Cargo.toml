@@ -1,13 +1,26 @@
 [package]
 name = "crocoboy"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
+rust-version = "1.92"
 default-run = "crocoboy"
 description = "A Game Boy emulator written in Rust"
 authors = ["wirenux"]
-keywords = ["emulator", "gameboy", "gb", "mini_fb", "lan"]
-categories = ["emulators", "command-line-utilities"]
-exclude = ["assets/", "TODO.md"]
+license = "MIT"
+repository = "https://github.com/wirenux/crocoboy"
+readme = "README.md"
+keywords = ["emulator", "gameboy", "game-boy", "minifb", "rust"]
+categories = ["emulators", "games"]
+include = [
+    "src/**",
+    "examples/**",
+    "build.rs",
+    "assets/**",
+    "Cargo.toml",
+    "Cargo.lock",
+    "README.md",
+    "LICENSE",
+]
 
 [dependencies]
 cpal = "0.18.2"

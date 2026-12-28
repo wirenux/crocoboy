@@ -20,19 +20,20 @@ I tought of this project for multiple month but was affraid that I couldn't make
 
 ## Images
 
-<!-- TODO: add screenshots (boot animation, a game, --debug window, in-game menu, link cable) -->
-
 | ![Boot animation](assets/boot.png)<br>**Boot animation** | ![Game](assets/game.png)<br>**A game running** |
 | :---: | :---: |
 | ![Debug window](assets/debug.png)<br>**Debug window (`--debug`)** | ![In-game menu](assets/menu.png)<br>**In-game menu** |
+| ![Home menu](assets/home.png)<br>**Home menu** | ![Link cable](assets/link.png)<br>**Link cable (two instances over LAN)** |
 
 ## Features & Compatibility
 
 - **CPU**: all the opcodes with cycle-accurate timing, interrupts, timer and the OAM bug
 - **Cartridge banking**: No MBC, MBC1, MBC2, MBC3 (with RTC), and MBC5 (tested with DMG-compatible GBC titles like `Link's Awakening DX`)
 - **PPU**: background, window, sprites and STAT interrupts
-- **APU**: all 4-channel (2 square, wave, noise), sweep, envelopes, length counters, panning and master volume, with output through `cpal` + `ringbuf`
+- **APU**: all 4 channel (2 square, wave, noise), sweep, envelopes, length counters, panning and master volume, with output through `cpal` + `ringbuf`
+- **Controller support** (via `gilrs`), with hotkeys for save, load, pause, reset and turbo
 - **Save states** (`.gbstate`), a **fake boot animation** (skippable with any key or button), an **in-game menu** and **4x turbo mode**
+- **LAN link cable** over TCP (see [Link cable](#link-cable)).
 - **Debug window (`--debug`)**: tile map, tileset, sprites overlay, viewport, PPU/CPU info, FPS counter, PC override, and frame-stepping
 - **Headless mode (`--headless`)** to run without any window (useful for test ROMs)
 
@@ -152,11 +153,11 @@ cargo test
 
 - AI was used for understanding specific opcodes, generating test snippets (copy/pasted), understanding PPU/timing edge cases, debugging hard PPU and timing bugs, and planning the APU architecture.
 
-Everything else is built on my own, and all the emulator code is written by me. `ദ്ദി(˵ •̀ ᴗ - ˵ ) ✧`.
+Everything else is built on my own, and all the emulator code is written by me. `ദ്ദി(˵ •̀ ᴗ - ˵ ) ✧`
 
 ### Fun Fact
 
-To get CPU test results I readed over the link cable port because there wasn't a screen hooked up yet.
+To get CPU test results I read over the link cable port because there wasn't a screen hooked up yet.
 
 ### Credits ₍^. .^₎⟆
 
